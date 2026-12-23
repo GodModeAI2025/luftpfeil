@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="{{CSP}}">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="Darts mit der bloßen Hand vor der Webcam. Eine einzige Datei, nichts verlässt das Gerät.">
+<meta name="theme-color" content="#a80f57">
+<title>Luftpfeil</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='15' fill='%23d0905f'/%3E%3Ccircle cx='16' cy='16' r='12' fill='%2323283a'/%3E%3Ccircle cx='16' cy='16' r='7' fill='%23fff'/%3E%3Ccircle cx='16' cy='16' r='3' fill='%23d81e4a'/%3E%3C/svg%3E">
+<style>{{STYLE}}</style>
+</head>
+<body>
+<noscript><p>Luftpfeil braucht JavaScript.</p></noscript>
+<main>
+  <h1>Luftpfeil</h1>
+  <div id="board" tabindex="0" role="application" aria-label="Dartscheibe" aria-describedby="keys"></div>
+  <section id="score" aria-label="Punktestand"></section>
+  <section id="play" aria-label="Kamera und Steuerung">
+    <div id="view" hidden><video id="video" muted playsinline></video><canvas id="hand"></canvas></div>
+    <p id="status" role="status"></p>
+    <div class="buttons">
+      <button id="camera" class="main" type="button">Kamera an</button>
+      <button id="undo" type="button">Pfeil zurück</button>
+      <button id="fresh" type="button">Neues Spiel</button>
+    </div>
+  </section>
+  <section id="more">
+    <details>
+      <summary>Spiel und Wurf einstellen</summary>
+      <div class="grid">
+        <label for="start">Punkte</label>
+        <select id="start"><option>101</option><option>301</option><option>501</option></select>
+        <label for="players">Spieler</label>
+        <select id="players"><option>1</option><option>2</option><option>3</option><option>4</option></select>
+        <label for="out">Mit Doppel beenden</label>
+        <input id="out" type="checkbox">
+      </div>
+      <p class="note">Diese drei gelten ab dem nächsten neuen Spiel.</p>
+      <div class="grid">
+        <label for="spread">Streuung</label>
+        <select id="spread"><option value="0">aus</option><option value="5">klein</option><option value="12">mittel</option><option value="22">groß</option></select>
+        <label for="gain">Handweg über die Scheibe</label>
+        <span class="range"><span aria-hidden="true">weit</span><input id="gain" type="range" min="320" max="1000" step="20"><span aria-hidden="true">kurz</span></span>
+        <label for="grip">Fingerabstand beim Halten</label>
+        <span class="range"><span aria-hidden="true">eng</span><input id="grip" type="range" min="0.7" max="1.4" step="0.05"><span aria-hidden="true">locker</span></span>
+      </div>
+    </details>
+    <details>
+      <summary>So wirfst du</summary>
+      <p><b>Mit der Hand:</b> Zeig der Kamera deine offene Hand. Führe Daumen und Zeigefinger zusammen, dann hast du einen Pfeil. Bewege die Hand, bis das Fadenkreuz richtig sitzt, und halte kurz still. Steht das Ziel, erscheint es golden. Wirf und öffne dabei die Finger. Der Pfeil fliegt auf das goldene Ziel, auch wenn der Schwung die Hand schon weitergetragen hat.</p>
+      <p><b>Mit Maus oder Finger:</b> Drücke auf die Scheibe, halte still und lass los.</p>
+      <p id="keys"><b>Mit der Tastatur:</b> Pfeiltasten bewegen das Fadenkreuz, mit Umschalttaste in großen Schritten. Leertaste oder Eingabetaste wirft.</p>
+      <p>Drei Pfeile sind eine Aufnahme. Wer zuerst genau auf null kommt, gewinnt. Wer zu viel wirft, steht wieder auf dem Stand vor der Aufnahme.</p>
+    </details>
+    <details>
+      <summary>Datenschutz und Lizenzen</summary>
+      <p>Das Kamerabild wird nur auf diesem Gerät ausgewertet, weder gespeichert noch verschickt. Die Seite darf keine Verbindung ins Netz aufbauen, das sperrt ihre eigene Sicherheitsregel. Wechselst du den Tab, geht die Kamera aus. Spielstand und Einstellungen bleiben in diesem Browser.</p>
+      <p>Handerkennung: MediaPipe Tasks Vision 0.10.35 und das Modell Hand Landmarker (float16), Copyright The MediaPipe Authors, unverändert eingebettet unter der Apache-Lizenz 2.0.</p>
+      <details><summary>Lizenztext</summary><pre tabindex="0" aria-label="Apache-Lizenz 2.0" lang="en">{{LICENSE}}</pre></details>
+    </details>
+  </section>
+</main>
+<script type="text/plain" id="wasm">{{WASM}}</script>
+<script type="text/plain" id="modell">{{MODEL}}</script>
+<script>{{SCRIPT}}</script>
+</body>
+</html>

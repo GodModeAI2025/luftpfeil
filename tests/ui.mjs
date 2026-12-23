@@ -1,0 +1,158 @@
+// Prüft index.html als Datei in Chromium, Firefox und WebKit. Auswahl: BROWSERS=chromium,webkit. Bilder: SHOTS=ordner.
+// Statt einer Kamera laufen Handfotos aus den offiziellen MediaPipe-Testdaten durch die echte Handerkennung.
+import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import * as playwright from 'playwright';
+
+const root = new URL('..', import.meta.url), page0 = new URL('index.html', root).href, axe = readFileSync(new URL('node_modules/axe-core/axe.min.js', root), 'utf8');
+const PHOTOS = { zu: ['fist.jpg', '43fa1cabf3f90d574accc9a56986e2ee48638ce59fc65af1846487f73bb2ef24', 0.48, 0.45], offen: ['victory.jpg', '84cb8853e3df614e0cb5c93a25e3e2f38ea5e4f92fd428ee7d867ed3479d5764', 0.47, 0.61] };
+const photos = {};
+mkdirSync(new URL('tests/bilder', root), { recursive: true });
+for (const [key, [file, sum, px, py]] of Object.entries(PHOTOS)) {
+  const path = new URL('tests/bilder/' + file, root);
+  if (!existsSync(path)) writeFileSync(path, Buffer.from(await (await fetch('https://storage.googleapis.com/mediapipe-assets/' + file)).arrayBuffer()));
+  const data = readFileSync(path);
+  assert.equal(createHash('sha256').update(data).digest('hex'), sum, file);
+  photos[key] = { src: 'data:image/jpeg;base64,' + data.toString('base64'), px, py };
+}
+
+// Läuft in der Seite: Leinwand statt Kamera. window.szene = { foto, x, y } setzt den Handteller auf Scheibenmillimeter.
+function fakeCamera({ photos, error }) {
+  window.verstoss = []; addEventListener('securitypolicyviolation', (e) => window.verstoss.push(e.violatedDirective + ' ' + e.blockedURI));
+  window.spuren = [];
+  if (error === 'fehlt') return Object.defineProperty(navigator, 'mediaDevices', { value: undefined });
+  // Am Prototyp, weil WebKit das mediaDevices-Objekt samt eigener Eigenschaften zwischendurch verwirft.
+  MediaDevices.prototype.getUserMedia = async (wish) => {
+    window.wunsch = wish;
+    if (error) throw new DOMException('', error);
+    if (window.warten) await new Promise((r) => setTimeout(r, window.warten));
+    const c = document.createElement('canvas'); c.width = 640; c.height = 480;
+    const pen = c.getContext('2d'), images = {};
+    for (const k in photos) { images[k] = new Image(); images[k].src = photos[k].src; await images[k].decode(); }
+    const draw = () => {
+      pen.fillStyle = '#8a8f94'; pen.fillRect(0, 0, 640, 480);
+      pen.fillStyle = `rgb(${performance.now() % 40},0,0)`; pen.fillRect(0, 0, 4, 4);
+      const s = window.szene;
+      if (s?.foto) { const p = photos[s.foto], S = 270, x = 640 - (s.x / 560 + 2 / 3) * 480, y = (s.y / 560 + 0.55) * 480; pen.drawImage(images[s.foto], x - p.px * S, y - p.py * S, S, S); }
+    };
+    draw(); setInterval(draw, 33);
+    const stream = c.captureStream(30); window.spuren.push(...stream.getTracks());
+    return stream;
+  };
+}
+
+async function check(name) {
+  const browser = await playwright[name].launch(), done = [], outside = [], errors = [];
+  const open = async ({ store = { spread: 0 }, error, viewport = { width: 1280, height: 800 }, ...more } = {}) => {
+    const context = await browser.newContext({ viewport, ...more }), page = await context.newPage();
+    page.on('request', (r) => { if (!/^(data|blob):/.test(r.url()) && r.url() !== page0) outside.push(r.url()); });
+    page.on('pageerror', (e) => errors.push(String(e)));
+    await page.addInitScript(fakeCamera, { photos, error });
+    await page.addInitScript((s) => { if (!localStorage.luftpfeil) localStorage.luftpfeil = JSON.stringify(s); }, store);
+    await page.goto(page0);
+    return page;
+  };
+  const step = async (title, run) => { await run(); done.push(title); };
+  const status = (page) => page.locator('#status').textContent();
+  const boxes = (page) => page.locator('.turn li').allTextContents();
+  const says = (page, part, timeout = 5000) => page.waitForFunction((p) => document.getElementById('status').textContent.includes(p), part, { timeout });
+  const spotOf = async (page, x, y) => { const b = await page.locator('#board').boundingBox(); return [b.x + b.width / 2 + x * b.width / 480, b.y + b.height / 2 + y * b.width / 480]; };
+  const mouse = async (page, x, y, ms = 480) => { await page.mouse.move(...await spotOf(page, x, y)); await page.mouse.down(); await page.waitForTimeout(ms); await page.mouse.up(); };
+  // Das Bildschirmfoto spielt in WebKit selbst einen Stil ein, der zählt nicht als Verstoß der Seite.
+  const shot = async (page, title) => { if (!process.env.SHOTS) return; const before = await page.evaluate(() => [...window.verstoss]); await page.screenshot({ path: `${process.env.SHOTS}/${name}-${title}.png` }); await page.evaluate((v) => { window.verstoss = v; }, before); };
+  const accessible = async (page) => {
+    // axe wird über das Testwerkzeug eingespielt, nicht über die Seite, die fremde Skripte sperrt.
+    await page.evaluate(axe); const r = await page.evaluate(() => window.axe.run(document, { resultTypes: ['violations'] }));
+    assert.deepEqual(r.violations.map((v) => v.id + ': ' + v.nodes.map((n) => n.target).join(' ')), []);
+  };
+
+  await step('Maus: Aufnahme, Summe, zu schnell, zurücknehmen', async () => {
+    const page = await open();
+    assert.equal(await page.locator('.now').textContent(), '301');
+    await mouse(page, 0, -103); assert.deepEqual(await boxes(page), ['T20', 'Pfeil 2', 'Pfeil 3']);
+    await mouse(page, 0, 0, 80); assert.match(await status(page), /Zu schnell/);
+    await mouse(page, 0, 0); await mouse(page, 0, 200);
+    assert.deepEqual(await boxes(page), ['T20', 'Bull', 'Daneben']); assert.equal(await page.locator('.now').textContent(), '191');
+    assert.match(await status(page), /Aufnahme 110/); await page.waitForTimeout(350); await shot(page, 'aufnahme');
+    await page.waitForFunction(() => document.querySelectorAll('.turn .open').length === 3); assert.equal(await page.locator('#darts > g').count(), 0);
+    await page.click('#undo'); assert.deepEqual(await boxes(page), ['T20', 'Bull', 'Pfeil 3']); assert.equal(await page.locator('.now').textContent(), '191');
+    await page.reload(); assert.deepEqual(await boxes(page), ['T20', 'Bull', 'Pfeil 3'], 'Spielstand überlebt das Neuladen');
+    await accessible(page); await page.context().close();
+  });
+  await step('Tastatur, zwei Personen, neues Spiel und zurück', async () => {
+    const page = await open();
+    for (const s of await page.locator('summary').all()) if (await s.isVisible()) await s.click();
+    await page.selectOption('#start', '101'); await page.selectOption('#players', '2'); await page.click('#fresh');
+    assert.match(await page.locator('.others').textContent(), /Spieler 2101/); assert.equal(await page.locator('.now').textContent(), '101');
+    await accessible(page);
+    await page.focus('#board'); await page.keyboard.press('Shift+ArrowRight'); await page.keyboard.press('Shift+ArrowRight');
+    for (let i = 0; i < 3; i++) await page.keyboard.press('Space');
+    assert.deepEqual(await boxes(page), ['6', '6', '6']); await page.keyboard.press('Space');
+    assert.match(await page.locator('#score').textContent(), /^Spieler 295/); assert.match(await page.locator('.others').textContent(), /Spieler 183/);
+    await page.click('#fresh'); await page.click('#undo'); assert.match(await page.locator('#score').textContent(), /^Spieler 295/);
+    await page.context().close();
+  });
+  await step('Sieg und danach keine Würfe mehr', async () => {
+    const page = await open({ store: { spread: 0, game: { start: 101, players: 1, out: true }, throws: [[0, -103], [0, 200], [0, 200], [20, -130]] } });
+    const left = await page.locator('.now').textContent(); assert.equal(left, '21', 'Vorbereitung');
+    await page.click('#undo'); await mouse(page, 0, 130); await mouse(page, 0, 0); // 41 - 3, dann Bull ist zu viel
+    assert.match(await status(page), /Überworfen/); assert.equal(await page.locator('.now').textContent(), '41');
+    await page.click('#undo'); await page.click('#undo'); const s1 = [130 * Math.sin(Math.PI / 10), -130 * Math.cos(Math.PI / 10)];
+    await mouse(page, ...s1); await mouse(page, 0, -166);
+    assert.match(await status(page), /Spieler 1 gewinnt mit 5 Pfeilen/); await shot(page, 'sieg');
+    await mouse(page, 0, 0); assert.equal(await page.locator('.now').textContent(), '0'); await page.context().close();
+  });
+  await step('Kamera: echte Handerkennung vom Bild bis zum Treffer', async () => {
+    const page = await open(); await page.evaluate(() => { window.szene = { foto: 'offen', x: 0, y: 0 }; });
+    await page.click('#camera'); await says(page, 'So nimmst du einen Pfeil', 20000);
+    assert.deepEqual(await page.evaluate(() => [window.wunsch.audio, window.spuren.length]), [false, 1]);
+    const targets = [[0, -100], [70, 20], [-60, 40]];
+    for (const [i, [x, y]] of targets.entries()) {
+      await page.evaluate((s) => { window.szene = s; }, { foto: 'offen', x, y }); await page.waitForTimeout(500);
+      await page.evaluate((s) => { window.szene = s; }, { foto: 'zu', x, y }); await says(page, 'Ziel steht', 8000); await page.waitForTimeout(500);
+      if (i === 1) await shot(page, 'kamera');
+      await page.evaluate((s) => { window.szene = s; }, { foto: 'offen', x, y: y + 60 });
+      await page.waitForFunction((n) => document.querySelectorAll('#darts > g').length === n, i + 1, { timeout: 8000 });
+    }
+    const landed = await page.evaluate(() => JSON.parse(localStorage.luftpfeil).throws);
+    for (const [i, [x, y]] of targets.entries()) assert.ok(Math.hypot(landed[i][0] - x, landed[i][1] - y) < 25, `Wurf ${i + 1} bei ${landed[i]} statt ${[x, y]}`);
+    done.push('   Abweichung in mm: ' + targets.map(([x, y], i) => Math.round(Math.hypot(landed[i][0] - x, landed[i][1] - y))).join(', '));
+    await accessible(page);
+    await page.click('#camera'); assert.deepEqual(await page.evaluate(() => window.spuren.map((t) => t.readyState)), ['ended']); assert.equal(await page.locator('#view').isVisible(), false);
+    await page.click('#camera'); await page.waitForFunction(() => window.spuren.length === 2 && !document.getElementById('view').hidden, null, { timeout: 15000 });
+    await page.waitForTimeout(400); assert.match(await status(page), /Daumen/, 'zweites Einschalten');
+    await page.evaluate(() => { Object.defineProperty(document, 'hidden', { value: true }); document.dispatchEvent(new Event('visibilitychange')); });
+    assert.match(await status(page), /Tab gewechselt/); assert.equal(await page.evaluate(() => window.spuren.every((t) => t.readyState === 'ended')), true);
+    assert.deepEqual(await page.evaluate(() => window.verstoss), []); await page.context().close();
+  });
+  await step('Kamera abgebrochen, verboten, nicht vorhanden', async () => {
+    let page = await open(); await page.evaluate(() => { window.warten = 400; });
+    await page.click('#camera'); await page.click('#camera'); await page.waitForTimeout(800);
+    assert.deepEqual(await page.evaluate(() => [window.spuren.map((t) => t.readyState), document.getElementById('view').hidden, document.getElementById('camera').textContent]), [['ended'], true, 'Kamera an']);
+    await page.context().close();
+    for (const [error, part] of [['NotAllowedError', 'nicht freigegeben'], ['NotFoundError', 'Keine Kamera'], ['fehlt', 'gibt die Kamera hier nicht frei']]) {
+      page = await open({ error }); await page.click('#camera'); await says(page, part); await mouse(page, 0, 0); assert.equal((await boxes(page))[0], 'Bull'); await page.context().close();
+    }
+  });
+  await step('Telefon und schmale Fenster', async () => {
+    for (const [width, height] of [[390, 844], [320, 568], [844, 390], [820, 1180]]) {
+      const page = await open({ viewport: { width, height }, ...(name === 'firefox' ? {} : { hasTouch: true }) });
+      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `${width} läuft über`);
+      if (width === 390) { await shot(page, 'telefon'); await accessible(page); }
+      await page.context().close();
+    }
+  });
+  await step('verbogener Speicher', async () => {
+    const page = await open({ store: { game: { start: 7, players: 99 }, throws: [['x', 1]], spread: 'viel', gain: 1e9, grip: null } });
+    assert.equal(await page.locator('.now').textContent(), '301'); await page.context().close();
+  });
+  assert.deepEqual(outside, [], 'Netzabrufe'); assert.deepEqual(errors, [], 'Fehler in der Seite');
+  await browser.close();
+  return done;
+}
+
+const names = (process.env.BROWSERS ?? 'chromium,firefox,webkit').split(',');
+const results = await Promise.allSettled(names.map(check));
+results.forEach((r, i) => console.log(`${names[i]}: ${r.status === 'fulfilled' ? 'bestanden\n  ' + r.value.join('\n  ') : 'FEHLER\n' + r.reason.stack}`));
+process.exit(results.some((r) => r.status === 'rejected') ? 1 : 0);
