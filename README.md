@@ -15,6 +15,8 @@ Die Seite oben öffnen oder `index.html` herunterladen und doppelklicken. Dann �
 3. Halte kurz still, bis das Fadenkreuz golden wird.
 4. Wirf und öffne dabei die Finger. Der Pfeil fliegt auf das goldene Ziel, auch wenn der Schwung deine Hand schon weitergetragen hat.
 
+Im **Easy Mode** siehst du beim Zielen schon, was passiert: Das Feld leuchtet auf, dazu erscheinen der Pfeil und seine Punkte, und genau dort landet er. Er ist anfangs an. Ohne ihn streuen die Würfe, wie stark, stellst du ein.
+
 Ohne Kamera geht es auch: auf die Scheibe drücken, stillhalten, loslassen. Oder mit Pfeiltasten und Leertaste.
 
 Gespielt wird 101, 301 oder 501 mit einer bis vier Personen, auf Wunsch mit Doppel am Ende. „Pfeil zurück“ nimmt einen Wurf nach dem anderen zurück, auch über Aufnahmen hinweg.
@@ -28,7 +30,7 @@ Gespielt wird 101, 301 oder 501 mit einer bis vier Personen, auf Wunsch mit Dopp
 
 ## Was mit dem Kamerabild passiert
 
-Es bleibt auf dem Gerät. Die Seite wertet es im Speicher aus, sichert nichts und schickt nichts weg. Ihre Sicherheitsregel (Content Security Policy) verbietet jede Netzverbindung, und die Browserprüfung zählt nach, dass es keine gibt. Ton wird nicht angefordert. Sobald du den Tab wechselst, geht die Kamera aus.
+Es bleibt auf dem Gerät. Die Seite wertet es im Speicher aus, sichert nichts und schickt nichts weg. Ihre Sicherheitsregel (Content Security Policy) sperrt Abrufe, Bilder, WebSockets und Formulare ins Netz, und die Browserprüfung zählt nach, dass es keine Abrufe gibt. WebRTC und das Öffnen anderer Seiten kann so eine Regel nicht sperren, beides kommt im Code nicht vor. Ton wird nicht angefordert. Sobald du den Tab wechselst, geht die Kamera aus.
 
 ## Bauen und prüfen
 
@@ -36,6 +38,7 @@ Es bleibt auf dem Gerät. Die Seite wertet es im Speicher aus, sichert nichts un
 npm ci --ignore-scripts
 npm run build      # erzeugt index.html
 npm test           # Spielregeln und Gesten
+npx playwright install chromium firefox webkit   # einmalig für die Browserprüfung
 npm run test:ui    # Chromium, Firefox, WebKit mit nachgestellter Kamera
 ```
 

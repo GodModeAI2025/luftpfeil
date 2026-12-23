@@ -19,6 +19,7 @@
   <section id="play" aria-label="Kamera und Steuerung">
     <div id="view" hidden><video id="video" muted playsinline></video><canvas id="hand"></canvas></div>
     <p id="status" role="status"></p>
+    <label class="easy"><input id="easy" type="checkbox"><span><b>Easy Mode</b>Zeigt beim Zielen, wo der Pfeil landet.</span></label>
     <div class="buttons">
       <button id="camera" class="main" type="button">Kamera an</button>
       <button id="undo" type="button">Pfeil zurück</button>
@@ -38,7 +39,7 @@
       </div>
       <p class="note">Diese drei gelten ab dem nächsten neuen Spiel.</p>
       <div class="grid">
-        <label for="spread">Streuung</label>
+        <label for="spread">Streuung ohne Easy Mode</label>
         <select id="spread"><option value="0">aus</option><option value="5">klein</option><option value="12">mittel</option><option value="22">groß</option></select>
         <label for="gain">Handweg über die Scheibe</label>
         <span class="range"><span aria-hidden="true">weit</span><input id="gain" type="range" min="320" max="1000" step="20"><span aria-hidden="true">kurz</span></span>
@@ -51,13 +52,14 @@
       <p><b>Mit der Hand:</b> Zeig der Kamera deine offene Hand. Führe Daumen und Zeigefinger zusammen, dann hast du einen Pfeil. Bewege die Hand, bis das Fadenkreuz richtig sitzt, und halte kurz still. Steht das Ziel, erscheint es golden. Wirf und öffne dabei die Finger. Der Pfeil fliegt auf das goldene Ziel, auch wenn der Schwung die Hand schon weitergetragen hat.</p>
       <p><b>Mit Maus oder Finger:</b> Drücke auf die Scheibe, halte still und lass los.</p>
       <p id="keys"><b>Mit der Tastatur:</b> Pfeiltasten bewegen das Fadenkreuz, mit Umschalttaste in großen Schritten. Leertaste oder Eingabetaste wirft.</p>
+      <p><b>Easy Mode:</b> Das Feld unter deinem Ziel leuchtet auf, dazu siehst du den Pfeil und die Punkte, die er bringt. Er landet genau dort, ohne Streuung.</p>
       <p>Drei Pfeile sind eine Aufnahme. Wer zuerst genau auf null kommt, gewinnt. Wer zu viel wirft, steht wieder auf dem Stand vor der Aufnahme.</p>
     </details>
     <details>
       <summary>Datenschutz und Lizenzen</summary>
-      <p>Das Kamerabild wird nur auf diesem Gerät ausgewertet, weder gespeichert noch verschickt. Die Seite darf keine Verbindung ins Netz aufbauen, das sperrt ihre eigene Sicherheitsregel. Wechselst du den Tab, geht die Kamera aus. Spielstand und Einstellungen bleiben in diesem Browser.</p>
-      <p>Handerkennung: MediaPipe Tasks Vision 0.10.35 und das Modell Hand Landmarker (float16), Copyright The MediaPipe Authors, unverändert eingebettet unter der Apache-Lizenz 2.0.</p>
-      <details><summary>Lizenztext</summary><pre tabindex="0" aria-label="Apache-Lizenz 2.0" lang="en">{{LICENSE}}</pre></details>
+      <p>Das Kamerabild wird nur auf diesem Gerät ausgewertet, weder gespeichert noch verschickt. Nach dem Laden ruft die Seite nichts mehr aus dem Netz ab. Ihre eigene Sicherheitsregel sperrt solche Abrufe. Wechselst du den Tab, geht die Kamera aus. Spielstand und Einstellungen bleiben in diesem Browser.</p>
+      <p>Handerkennung: MediaPipe Tasks Vision 0.10.35 und das Modell Hand Landmarker (float16), Copyright The MediaPipe Authors, Apache-Lizenz 2.0. WebAssembly-Teil und Modell sind unverändert, das JavaScript wurde beim Bau zusammengefasst und verkleinert.</p>
+      <details><summary>Lizenztexte aller Bestandteile</summary><pre tabindex="0" role="region" aria-label="Lizenztexte" lang="en">{{LICENSE}}</pre></details>
     </details>
   </section>
 </main>

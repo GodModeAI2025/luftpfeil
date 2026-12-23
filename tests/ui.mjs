@@ -93,6 +93,22 @@ async function check(name) {
     await page.click('#fresh'); await page.click('#undo'); assert.match(await page.locator('#score').textContent(), /^Spieler 295/);
     await page.context().close();
   });
+  await step('Easy Mode zeigt vorher, wo der Pfeil landet', async () => {
+    const page = await open({ store: { spread: 22 } }), lit = () => page.evaluate(() => [...document.querySelectorAll('.lit')].map((e) => e.dataset.field).join());
+    const seen = () => page.evaluate(() => [document.querySelectorAll('#ghost > g').length, document.getElementById('tip').textContent]);
+    for (const [x, y, field, tip] of [[0, -103, 'T20', 'T20 = 60'], [0, 0, 'Bull', 'Bull = 50'], [130, 0, '6', '6'], [0, 200, '', 'Daneben'], [0, 166, 'D3', 'D3 = 6'], [11, 0, '25', '25']]) {
+      await page.mouse.move(...await spotOf(page, x, y)); await page.mouse.down(); await page.waitForTimeout(100);
+      assert.equal(await lit(), field, 'schon vor dem Stillhalten'); assert.deepEqual(await seen(), [1, tip]);
+      await page.waitForTimeout(380); if (field === 'T20') await shot(page, 'easy');
+      await page.mouse.up(); await page.waitForTimeout(60);
+      const [lx, ly] = await page.evaluate(() => JSON.parse(localStorage.luftpfeil).throws.at(-1));
+      assert.ok(Math.hypot(lx - x, ly - y) < 1, `gelandet bei ${lx}, ${ly}`); assert.equal(await lit(), ''); assert.deepEqual(await seen(), [0, '']);
+    }
+    await page.focus('#board'); await page.keyboard.press('ArrowUp'); assert.match(await status(page), /Leertaste wirft/); await page.waitForTimeout(80); assert.notEqual(await lit(), '');
+    await page.keyboard.press('Space'); await page.waitForTimeout(80); assert.match(await status(page), /Rest/, 'Ergebnis bleibt stehen');
+    await page.uncheck('#easy'); await page.mouse.move(...await spotOf(page, 0, -103)); await page.mouse.down(); await page.waitForTimeout(100); assert.equal(await lit(), ''); await page.mouse.up();
+    await page.reload(); assert.equal(await page.isChecked('#easy'), false); assert.equal(await page.isEnabled('#spread'), true); await page.context().close();
+  });
   await step('Sieg und danach keine Würfe mehr', async () => {
     const page = await open({ store: { spread: 0, game: { start: 101, players: 1, out: true }, throws: [[0, -103], [0, 200], [0, 200], [20, -130]] } });
     const left = await page.locator('.now').textContent(); assert.equal(left, '21', 'Vorbereitung');
@@ -111,9 +127,11 @@ async function check(name) {
     for (const [i, [x, y]] of targets.entries()) {
       await page.evaluate((s) => { window.szene = s; }, { foto: 'offen', x, y }); await page.waitForTimeout(500);
       await page.evaluate((s) => { window.szene = s; }, { foto: 'zu', x, y }); await says(page, 'Ziel steht', 8000); await page.waitForTimeout(500);
+      const field = await page.evaluate(() => document.querySelector('.lit')?.dataset.field);
       if (i === 1) await shot(page, 'kamera');
       await page.evaluate((s) => { window.szene = s; }, { foto: 'offen', x, y: y + 60 });
       await page.waitForFunction((n) => document.querySelectorAll('#darts > g').length === n, i + 1, { timeout: 8000 });
+      assert.equal((await boxes(page))[i], field, 'landet im angezeigten Feld');
     }
     const landed = await page.evaluate(() => JSON.parse(localStorage.luftpfeil).throws);
     for (const [i, [x, y]] of targets.entries()) assert.ok(Math.hypot(landed[i][0] - x, landed[i][1] - y) < 25, `Wurf ${i + 1} bei ${landed[i]} statt ${[x, y]}`);
@@ -130,6 +148,9 @@ async function check(name) {
     let page = await open(); await page.evaluate(() => { window.warten = 400; });
     await page.click('#camera'); await page.click('#camera'); await page.waitForTimeout(800);
     assert.deepEqual(await page.evaluate(() => [window.spuren.map((t) => t.readyState), document.getElementById('view').hidden, document.getElementById('camera').textContent]), [['ended'], true, 'Kamera an']);
+    // Tabwechsel, während die Kamera noch startet: Sie darf im verdeckten Tab nicht angehen.
+    await page.click('#camera'); await page.evaluate(() => { Object.defineProperty(document, 'hidden', { value: true }); document.dispatchEvent(new Event('visibilitychange')); });
+    await says(page, 'Tab gewechselt'); assert.equal(await page.evaluate(() => window.spuren.length === 2 && window.spuren.every((t) => t.readyState === 'ended')), true);
     await page.context().close();
     for (const [error, part] of [['NotAllowedError', 'nicht freigegeben'], ['NotFoundError', 'Keine Kamera'], ['fehlt', 'gibt die Kamera hier nicht frei']]) {
       page = await open({ error }); await page.click('#camera'); await says(page, part); await mouse(page, 0, 0); assert.equal((await boxes(page))[0], 'Bull'); await page.context().close();

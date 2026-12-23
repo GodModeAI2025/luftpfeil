@@ -1,4 +1,4 @@
-import { play } from './rules.js';
+import { hit, play } from './rules.js';
 import { Aim, LIMIT, Thrower, measure } from './gesture.js';
 import { SIZE, boardSvg, dartSvg } from './board.js';
 import { BONES, camera, detect, forget, load } from './hand.js';
@@ -15,8 +15,8 @@ const within = (value, low, high, otherwise) => (value >= low && value <= high ?
 const rules = (g) => ({ start: pick(g?.start, [101, 301, 501], 301), players: pick(g?.players, [1, 2, 3, 4], 1), out: g?.out === true });
 let game = rules(saved.game), next = rules(saved.next ?? saved.game), previous = null, cleared = false, timer = 0;
 let throws = Array.isArray(saved.throws) && saved.throws.every((p) => Array.isArray(p) && p.length === 2 && p.every(Number.isFinite)) ? saved.throws : [];
-let spread = pick(saved.spread, [0, 5, 12, 22], 5), gain = within(saved.gain, 320, 1000, 560), grip = within(saved.grip, 0.7, 1.4, 1);
-const save = () => { try { localStorage.setItem(KEY, JSON.stringify({ game, next, throws, spread, gain, grip })); } catch { /* Ohne Speicher spielt es sich genauso. */ } };
+let easy = saved.easy !== false, spread = pick(saved.spread, [0, 5, 12, 22], 5), gain = within(saved.gain, 320, 1000, 560), grip = within(saved.grip, 0.7, 1.4, 1);
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify({ game, next, throws, easy, spread, gain, grip })); } catch { /* Ohne Speicher spielt es sich genauso. */ } };
 
 const text = (tag, content, cls) => { const e = document.createElement(tag); e.textContent = content; if (cls) e.className = cls; return e; };
 const say = (message) => { if ($('status').textContent !== message) $('status').textContent = message; };
@@ -63,8 +63,11 @@ function flash(big, small) {
 
 const over = () => play(game, throws, cleared).winner >= 0;
 
+// Im Easy Mode landet der Pfeil genau da, wo er vorher zu sehen war.
+const scatter = () => (easy ? 0 : spread);
+
 function land(x, y) {
-  const far = spread * Math.sqrt(-2 * Math.log(1 - Math.random())), turn = Math.random() * 2 * Math.PI;
+  const far = scatter() * Math.sqrt(-2 * Math.log(1 - Math.random())), turn = Math.random() * 2 * Math.PI;
   if (play(game, throws, cleared).over) cleared = true;
   throws.push([x + far * Math.cos(turn), y + far * Math.sin(turn)].map((v) => Math.round(v * 100) / 100));
   cleared = false;
@@ -85,7 +88,7 @@ function count(who) {
 
 // Maus, Finger und Tastatur. Eine Maus zittert nicht, deshalb schwankt das Fadenkreuz je nach Streuung.
 let mode = null, spot = { x: 0, y: 0 }, press = null;
-const sway = (t) => ({ x: spread * (Math.sin(t / 430) + 0.5 * Math.sin(t / 190 + 1)), y: spread * (Math.cos(t / 510) + 0.5 * Math.sin(t / 230)) });
+const sway = (t) => ({ x: scatter() * (Math.sin(t / 430) + 0.5 * Math.sin(t / 190 + 1)), y: scatter() * (Math.cos(t / 510) + 0.5 * Math.sin(t / 230)) });
 const reach = (v) => Math.min(Math.max(v, -LIMIT), LIMIT);
 const holding = () => Boolean(press || thrower?.held);
 
@@ -123,6 +126,7 @@ board.addEventListener('keydown', (e) => {
   if (step) { const by = e.shiftKey ? 20 : 4; spot = { x: reach(spot.x + step[0] * by), y: reach(spot.y + step[1] * by) }; }
   if (shoot && mode === 'keys' && !e.repeat) { const s = sway(performance.now()); land(spot.x + s.x, spot.y + s.y); return; }
   if (mode !== 'keys') { mode = 'keys'; take('Pfeiltasten zielen, Leertaste wirft.'); loop(); }
+  if (easy && step) say(`${hit(spot.x, spot.y).name}. Leertaste wirft.`);
 });
 board.addEventListener('blur', () => { if (mode === 'keys') mode = null; });
 
@@ -136,6 +140,8 @@ const WHY = {
   NotSupportedError: 'Dieser Browser gibt die Kamera hier nicht frei. Öffne das Spiel über https oder http://localhost, oder wirf mit Maus, Finger oder Tastatur.',
 };
 
+const AWAY = 'Die Kamera ging aus, weil du den Tab gewechselt hast.';
+
 async function on() {
   const mine = ++attempt;
   let got = null;
@@ -144,6 +150,7 @@ async function on() {
   try {
     got = await camera();
     if (mine !== attempt) return;
+    if (document.hidden) return off(AWAY); // Die Freigabe kam erst, als der Tab schon verdeckt war.
     stream = got;
     say('Die Handerkennung wird entpackt.');
     video.srcObject = got;
@@ -167,7 +174,7 @@ function off(message) {
   say(message ?? idle());
 }
 $('camera').addEventListener('click', () => ($('camera').textContent === 'Kamera an' ? on() : off()));
-document.addEventListener('visibilitychange', () => { if (document.hidden && stream) off('Die Kamera ging aus, weil du den Tab gewechselt hast.'); });
+document.addEventListener('visibilitychange', () => { if (document.hidden && stream) off(AWAY); });
 
 function look(now) {
   if (video.readyState < 2 || video.currentTime === seenAt) return;
@@ -202,6 +209,17 @@ function sketch(aspect) {
   }
 }
 
+// Easy Mode: Feld, Pfeil und Punkte an der Stelle, auf die der Wurf gerade ginge.
+let lit = null;
+function preview(p, sure) {
+  const h = p && hit(p.x, p.y), field = h ? board.querySelector(`[data-field="${h.short}"]`) : null;
+  if (field !== lit) { lit?.classList.remove('lit'); field?.classList.add('lit'); lit = field; }
+  $('ghost').innerHTML = p ? dartSvg(p.x, p.y, play(game, throws, true).turn.length) : '';
+  $('ghost').classList.toggle('sure', Boolean(sure));
+  $('tip').textContent = !h ? '' : h.points && h.short !== String(h.points) ? `${h.short} = ${h.points}` : h.short;
+  if (p) { $('tip').setAttribute('x', p.x.toFixed(1)); $('tip').setAttribute('y', (p.y - 30).toFixed(1)); }
+}
+
 const place = (id, p) => { $(id).setAttribute('visibility', p ? 'visible' : 'hidden'); if (p) $(id).setAttribute('transform', `translate(${p.x.toFixed(1)} ${p.y.toFixed(1)})`); };
 
 let running = 0;
@@ -220,6 +238,7 @@ function draw() {
     if (gold && Math.hypot(gold.x - live.x, gold.y - live.y) < 12) live = null;
   }
   place('cross', live); place('mark', gold);
+  preview(easy ? gold ?? live : null, gold);
   if (mode || stream) loop();
 }
 
@@ -237,6 +256,8 @@ $('fresh').addEventListener('click', () => {
 });
 for (const id of ['start', 'players']) { $(id).value = next[id]; $(id).addEventListener('change', () => { next[id] = Number($(id).value); save(); }); }
 $('out').checked = next.out; $('out').addEventListener('change', () => { next.out = $('out').checked; save(); });
+const swap = () => { easy = $('easy').checked; $('spread').disabled = easy; };
+$('easy').checked = easy; swap(); $('easy').addEventListener('change', () => { swap(); save(); });
 $('spread').value = spread; $('spread').addEventListener('change', () => { spread = Number($('spread').value); save(); });
 $('gain').value = gain; $('gain').addEventListener('input', () => { gain = Number($('gain').value); if (thrower) thrower.gain = gain; save(); });
 $('grip').value = grip; $('grip').addEventListener('input', () => { grip = Number($('grip').value); if (thrower) thrower.grip = grip; save(); });

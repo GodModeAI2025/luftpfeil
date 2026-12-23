@@ -4,7 +4,7 @@ import { createHash } from 'node:crypto';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { gzipSync } from 'node:zlib';
 
-process.chdir(new URL('..', import.meta.url).pathname);
+process.chdir(import.meta.dirname + '/..');
 const read = (path) => readFileSync(path, 'utf8'), sha = (data, as) => createHash('sha256').update(data).digest(as);
 const model = readFileSync('modell/hand_landmarker.task'), wasm = readFileSync('node_modules/@mediapipe/tasks-vision/wasm/vision_wasm_module_internal.wasm');
 if (sha(model, 'hex') !== 'fbc2a30080c3c557093b5ddfc334698132eb341044ccee322ccf8bcf3607cde1') throw Error('Das Modell ist nicht das geprüfte.');
@@ -19,7 +19,7 @@ const hash = (s) => `'sha256-${sha(s, 'base64')}'`, pack = (data) => gzipSync(da
 const escape = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;');
 const parts = {
   CSP: `default-src 'none'; script-src ${hash(script)} 'wasm-unsafe-eval'; style-src ${hash(style)}; img-src data:; base-uri 'none'; form-action 'none'`,
-  STYLE: style, SCRIPT: script, WASM: pack(wasm), MODEL: pack(model), LICENSE: escape(read('modell/LICENSE-2.0.txt')),
+  STYLE: style, SCRIPT: script, WASM: pack(wasm), MODEL: pack(model), LICENSE: escape(read('modell/HINWEISE.txt') + '\n' + read('modell/LICENSE-2.0.txt')),
 };
 const html = read('src/shell.html').replace(/\{\{(\w+)\}\}/g, (_, key) => parts[key]);
 writeFileSync('index.html', html);
