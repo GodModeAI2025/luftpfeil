@@ -13,14 +13,16 @@ const saved = (() => { try { return JSON.parse(localStorage.getItem(KEY)) ?? {};
 const pick = (value, allowed, otherwise) => (allowed.includes(value) ? value : otherwise);
 const within = (value, low, high, otherwise) => (value >= low && value <= high ? Number(value) : otherwise);
 const rules = (g) => ({ start: pick(g?.start, [101, 301, 501], 301), players: pick(g?.players, [1, 2, 3, 4], 1), out: g?.out === true });
-let game = rules(saved.game), next = rules(saved.next ?? saved.game), previous = null, cleared = false, timer = 0;
-let throws = Array.isArray(saved.throws) && saved.throws.every((p) => Array.isArray(p) && p.length === 2 && p.every(Number.isFinite)) ? saved.throws : [];
+let game = rules(saved.game), next = rules(saved.next ?? saved.game), cleared = false, timer = 0;
+const list = (v) => (Array.isArray(v) && v.every((p) => Array.isArray(p) && p.length === 2 && p.every(Number.isFinite)) ? v : []);
+let throws = list(saved.throws), previous = list(saved.previous?.throws).length ? { game: rules(saved.previous.game), throws: list(saved.previous.throws) } : null;
 let easy = saved.easy !== false, spread = pick(saved.spread, [0, 5, 12, 22], 5), gain = within(saved.gain, 320, 1000, 560), grip = within(saved.grip, 0.7, 1.4, 1);
-const save = () => { try { localStorage.setItem(KEY, JSON.stringify({ game, next, throws, easy, spread, gain, grip })); } catch { /* Ohne Speicher spielt es sich genauso. */ } };
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify({ game, next, throws, previous, easy, spread, gain, grip })); } catch { /* Ohne Speicher spielt es sich genauso. */ } };
 
 const text = (tag, content, cls) => { const e = document.createElement(tag); e.textContent = content; if (cls) e.className = cls; return e; };
 const say = (message) => { if ($('status').textContent !== message) $('status').textContent = message; };
 const name = (i) => `Spieler ${i + 1}`;
+const KEYS = 'Pfeiltasten zielen, Leertaste wirft.';
 const PINCH = 'Daumen und Zeigefinger zusammen: So nimmst du einen Pfeil.';
 
 function render(fresh = false) {
@@ -51,7 +53,7 @@ function clear() {
   if (!play(game, throws, cleared).over) return;
   cleared = true;
   const s = render();
-  if (!holding()) say(game.players > 1 ? `${name(s.who)} ist dran.` : idle());
+  if (!holding()) say(game.players > 1 ? `${name(s.who)} ist dran.` : mode === 'keys' ? KEYS : idle());
 }
 
 function flash(big, small) {
@@ -71,12 +73,12 @@ function land(x, y) {
   if (play(game, throws, cleared).over) cleared = true;
   throws.push([x + far * Math.cos(turn), y + far * Math.sin(turn)].map((v) => Math.round(v * 100) / 100));
   cleared = false;
-  const s = render(true), h = s.turn.at(-1), rest = `Rest ${s.left[s.who]}.`;
+  const s = render(true), h = s.turn.at(-1), rest = `Rest ${s.left[s.who]}.`, dart = `Pfeil ${s.turn.length}: ${h.name}.`;
   const big = h.short === 'Bull' ? 'Bull!' : h.points ? String(h.points) : 'Daneben';
-  if (s.winner >= 0) { flash(big, `${name(s.who)} gewinnt`); say(`${h.name}. ${name(s.who)} gewinnt mit ${count(s.who)} Pfeilen.`); }
-  else if (s.bust) { flash(big, 'Überworfen'); say(`${h.name}. Überworfen, zurück auf ${s.left[s.who]}.`); }
-  else if (s.over) { flash(big, `Aufnahme ${s.sum}`); say(`${h.name}. Aufnahme ${s.sum}. ${rest}`); }
-  else { flash(big); say(`${h.name}. ${rest}`); }
+  if (s.winner >= 0) { flash(big, `${name(s.who)} gewinnt`); say(`${dart} ${name(s.who)} gewinnt mit ${count(s.who)} Pfeilen.`); }
+  else if (s.bust) { flash(big, 'Überworfen'); say(`${dart} Überworfen, zurück auf ${s.left[s.who]}.`); }
+  else if (s.over) { flash(big, `Aufnahme ${s.sum}`); say(`${dart} Aufnahme ${s.sum}. ${rest}`); }
+  else { flash(big); say(`${dart} ${rest}`); }
 }
 
 // Pfeile einer Person im ganzen Spiel, Aufnahme für Aufnahme gezählt.
@@ -114,24 +116,26 @@ board.addEventListener('pointerup', (e) => {
   toSpot(e);
   const now = performance.now(), ready = press.aim.ready(now), s = sway(now);
   press = null; mode = null;
+  if (over()) return say(idle()); // Inzwischen kann ein gewonnenes Spiel zurückgeholt worden sein.
   if (ready) land(spot.x + s.x, spot.y + s.y); else say('Zu schnell. Drücken, kurz stillhalten, dann loslassen.');
 });
-board.addEventListener('pointercancel', (e) => { if (press?.id === e.pointerId) { press = null; mode = null; say(idle()); } });
+// Kommt auch nach einem Abbruch durch das System und wenn das Loslassen ausbleibt.
+board.addEventListener('lostpointercapture', (e) => { if (press?.id === e.pointerId) { press = null; mode = null; say(idle()); } });
 board.addEventListener('contextmenu', (e) => e.preventDefault());
 board.addEventListener('keydown', (e) => {
   const step = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key], shoot = e.key === ' ' || e.key === 'Enter';
   if ((!step && !shoot) || e.ctrlKey || e.metaKey || e.altKey) return;
   e.preventDefault();
-  if (over() || press) return;
+  if (over() || holding()) return;
   if (step) { const by = e.shiftKey ? 20 : 4; spot = { x: reach(spot.x + step[0] * by), y: reach(spot.y + step[1] * by) }; }
   if (shoot && mode === 'keys' && !e.repeat) { const s = sway(performance.now()); land(spot.x + s.x, spot.y + s.y); return; }
-  if (mode !== 'keys') { mode = 'keys'; take('Pfeiltasten zielen, Leertaste wirft.'); loop(); }
+  if (mode !== 'keys') { mode = 'keys'; take(KEYS); loop(); }
   if (easy && step) say(`${hit(spot.x, spot.y).name}. Leertaste wirft.`);
 });
 board.addEventListener('blur', () => { if (mode === 'keys') mode = null; });
 
 // Kamera
-let thrower = null, stream = null, tracker = null, attempt = 0, seenAt = -1, shapes = [];
+let thrower = null, stream = null, tracker = null, attempt = 0, wanted = false, seenAt = -1, shapes = [];
 const idle = () => (over() ? 'Das Spiel ist aus. „Neues Spiel“ beginnt von vorn.' : stream ? PINCH : 'Schalte die Kamera an oder drücke auf die Scheibe, halte still und lass los.');
 const WHY = {
   NotAllowedError: 'Die Kamera ist für diese Seite nicht freigegeben. Erlaube sie im Browser oder wirf mit Maus, Finger oder Tastatur.',
@@ -144,6 +148,7 @@ const AWAY = 'Die Kamera ging aus, weil du den Tab gewechselt hast.';
 
 async function on() {
   const mine = ++attempt;
+  wanted = true;
   let got = null;
   $('camera').textContent = 'Abbrechen';
   say('Gib die Kamera im Browser frei.');
@@ -167,13 +172,13 @@ async function on() {
   }
 }
 function off(message) {
-  attempt++;
+  attempt++; wanted = false;
   stream?.getTracks().forEach((t) => t.stop());
   stream = null; tracker = null; thrower = null; shapes = []; seenAt = -1; video.srcObject = null;
   $('view').hidden = true; $('camera').textContent = 'Kamera an'; $('camera').classList.add('main');
   say(message ?? idle());
 }
-$('camera').addEventListener('click', () => ($('camera').textContent === 'Kamera an' ? on() : off()));
+$('camera').addEventListener('click', () => (wanted ? off() : on()));
 document.addEventListener('visibilitychange', () => { if (document.hidden && stream) off(AWAY); });
 
 function look(now) {
@@ -186,7 +191,7 @@ function look(now) {
   const event = thrower.frame(now, shapes.map((h, i) => measure(h, result.worldLandmarks[i], aspect)), aspect);
   sketch(aspect);
   if (over()) return;
-  if (event?.type === 'take') take('Ziele und halte kurz still.');
+  if (event?.type === 'take') { if (mode === 'keys') mode = null; take('Ziele und halte kurz still.'); }
   else if (event?.type === 'throw') land(event.x, event.y);
   else if (event?.type === 'early') say('Losgelassen, bevor das Ziel stand. Der Pfeil ist wieder da.');
   else if (event?.type === 'lost') say('Hand aus dem Bild. Der Pfeil ist wieder da.');
@@ -233,6 +238,7 @@ function draw() {
     press?.aim.move(now, spot.x, spot.y);
     const s = sway(now); live = { x: spot.x + s.x, y: spot.y + s.y };
     if (press?.aim.ready(now)) { gold = live; live = null; say('Ruhig. Lass los, um zu werfen.'); }
+    else if (press) say('Halte kurz still.');
   } else if (thrower?.held && !over()) {
     live = thrower.aim; gold = live.ready(now);
     if (gold && Math.hypot(gold.x - live.x, gold.y - live.y) < 12) live = null;
@@ -244,10 +250,11 @@ function draw() {
 
 // Knöpfe und Einstellungen
 $('undo').addEventListener('click', () => {
+  const what = throws.length ? `Wurf ${throws.length} zurückgenommen` : 'Altes Spiel zurückgeholt';
   if (throws.length) throws.pop(); else { ({ game, throws } = previous); previous = null; }
   cleared = false;
   const s = render();
-  say(`Zurückgenommen. ${name(s.who)}, Rest ${s.left[s.who]}.`);
+  say(`${what}. ${name(s.who)}, Rest ${s.left[s.who]}.`);
 });
 $('fresh').addEventListener('click', () => {
   if (throws.length) previous = { game, throws };

@@ -86,11 +86,12 @@ async function check(name) {
     await page.selectOption('#start', '101'); await page.selectOption('#players', '2'); await page.click('#fresh');
     assert.match(await page.locator('.others').textContent(), /Spieler 2101/); assert.equal(await page.locator('.now').textContent(), '101');
     await accessible(page);
+    assert.match(await page.evaluate(() => document.getElementById(document.getElementById('board').getAttribute('aria-describedby')).textContent), /Leertaste/); assert.equal(await page.locator('details #keys').count(), 0);
     await page.focus('#board'); await page.keyboard.press('Shift+ArrowRight'); await page.keyboard.press('Shift+ArrowRight');
     for (let i = 0; i < 3; i++) await page.keyboard.press('Space');
     assert.deepEqual(await boxes(page), ['6', '6', '6']); await page.keyboard.press('Space');
     assert.match(await page.locator('#score').textContent(), /^Spieler 295/); assert.match(await page.locator('.others').textContent(), /Spieler 183/);
-    await page.click('#fresh'); await page.click('#undo'); assert.match(await page.locator('#score').textContent(), /^Spieler 295/);
+    await page.click('#fresh'); await page.reload(); await page.click('#undo'); assert.match(await status(page), /Altes Spiel/); assert.match(await page.locator('#score').textContent(), /^Spieler 295/, 'auch nach dem Neuladen');
     await page.context().close();
   });
   await step('Easy Mode zeigt vorher, wo der Pfeil landet', async () => {
@@ -144,6 +145,24 @@ async function check(name) {
     assert.match(await status(page), /Tab gewechselt/); assert.equal(await page.evaluate(() => window.spuren.every((t) => t.readyState === 'ended')), true);
     assert.deepEqual(await page.evaluate(() => window.verstoss), []); await page.context().close();
   });
+  await step('Erst Tasten, dann die Hand; Ziel verloren; Sieg während des Haltens', async () => {
+    let page = await open({ store: { spread: 0, easy: false } }); await page.evaluate(() => { window.szene = { foto: 'offen', x: -80, y: -60 }; });
+    await page.click('#camera'); await says(page, 'So nimmst du einen Pfeil', 20000);
+    await page.focus('#board'); await page.keyboard.press('Shift+ArrowRight'); await page.waitForTimeout(400);
+    await page.evaluate(() => { window.szene = { foto: 'zu', x: -80, y: -60 }; }); await says(page, 'Ziel steht', 8000);
+    await page.waitForFunction(() => document.getElementById('mark').getAttribute('visibility') === 'visible'); await page.keyboard.press('ArrowLeft'); await page.waitForTimeout(100);
+    assert.equal(await page.evaluate(() => document.getElementById('mark').getAttribute('visibility')), 'visible', 'Tasten stören die Hand nicht'); await page.context().close();
+    page = await open(); await page.mouse.move(...await spotOf(page, -60, 0)); await page.mouse.down(); await says(page, 'Ruhig');
+    for (let i = 0; i < 45; i++) { await page.mouse.move(...await spotOf(page, -60 + 4 * i, 0)); await page.waitForTimeout(20); }
+    assert.match(await status(page), /Halte kurz still/); await page.mouse.up();
+    await page.focus('#board'); await page.keyboard.press('Shift+ArrowDown'); for (let i = 0; i < 10; i++) await page.keyboard.press('Shift+ArrowDown');
+    await page.keyboard.press('Space'); const first = await status(page); await page.keyboard.press('Space'); assert.match(first, /Daneben/); assert.notEqual(await status(page), first, 'gleicher Wurf wird neu angesagt');
+    await page.keyboard.press('Space'); await page.waitForTimeout(2600); assert.match(await status(page), /Leertaste wirft/); await page.context().close();
+    const s1 = [130 * Math.sin(Math.PI / 10), -130 * Math.cos(Math.PI / 10)];
+    page = await open({ store: { spread: 0, game: { start: 101 }, throws: [[0, -103], [0, -130], s1, [0, -130]] } }); assert.match(await status(page), /Spiel ist aus/);
+    await page.click('#fresh'); await page.mouse.move(...await spotOf(page, 0, 0)); await page.mouse.down(); await page.evaluate(() => document.getElementById('undo').click());
+    await page.waitForTimeout(480); await page.mouse.up(); assert.equal(await page.evaluate(() => JSON.parse(localStorage.luftpfeil).throws.length), 4, 'kein Wurf im gewonnenen Spiel'); await page.context().close();
+  });
   await step('Kamera abgebrochen, verboten, nicht vorhanden', async () => {
     let page = await open(); await page.evaluate(() => { window.warten = 400; });
     await page.click('#camera'); await page.click('#camera'); await page.waitForTimeout(800);
@@ -157,9 +176,14 @@ async function check(name) {
     }
   });
   await step('Telefon und schmale Fenster', async () => {
-    for (const [width, height] of [[390, 844], [320, 568], [844, 390], [820, 1180]]) {
+    for (const [width, height] of [[390, 844], [320, 568], [844, 390], [812, 375], [667, 375], [640, 400], [820, 1180]]) {
       const page = await open({ viewport: { width, height }, ...(name === 'firefox' ? {} : { hasTouch: true }) });
+      if (width > height) { const s = await page.locator('#status').boundingBox(); assert.ok(s.y + s.height <= height, `quer ${width}: Meldung bei ${s.y}`); }
+      for (let i = 0; i < 3; i++) await mouse(page, 0, 200, 400);
+      await page.evaluate(() => { for (const d of document.querySelectorAll('details')) d.open = true; });
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `${width} läuft über`);
+      assert.ok(await page.evaluate(() => { const box = document.getElementById('score').getBoundingClientRect(); return [...document.querySelectorAll('.turn li')].every((e) => e.scrollWidth <= e.clientWidth && e.getBoundingClientRect().right <= box.right); }), `${width}: Kästen passen nicht`);
+      if (width === 390) { await page.evaluate(() => { document.documentElement.style.fontSize = '24px'; }); assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'große Schrift'); await page.evaluate(() => { document.documentElement.style.fontSize = ''; }); }
       if (width === 390) { await shot(page, 'telefon'); await accessible(page); }
       await page.context().close();
     }

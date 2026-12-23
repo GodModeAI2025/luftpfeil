@@ -1,7 +1,7 @@
 :root { --wall: #a80f57; --deep: #6d0a3a; --slate: #34435a; --ink: #23283a; --copper: #d0905f; --gold: #ffc247; --red: #d81e4a; --green: #1fb58f; color-scheme: dark; }
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
-body { margin: 0; min-height: 100dvh; background: var(--wall); color: #fff; font: 1rem/1.45 "Avenir Next", "Segoe UI", system-ui, sans-serif; }
+body { overflow-wrap: anywhere; margin: 0; min-height: 100dvh; background: var(--wall); color: #fff; font: 1rem/1.45 "Avenir Next", "Segoe UI", system-ui, sans-serif; }
 main { display: grid; grid-template: auto auto auto 1fr / minmax(0, 1fr) 21rem; gap: .9rem 2rem; max-width: 100rem; margin: auto; padding: 1.2rem max(1.4rem, env(safe-area-inset-right)) 1.2rem max(1.4rem, env(safe-area-inset-left)); }
 h1 { margin: 0; font-size: 1.7rem; font-weight: 900; letter-spacing: -.02em; line-height: 1.1; }
 main > :not(#board) { grid-column: 2; }
@@ -27,8 +27,8 @@ main > :not(#board) { grid-column: 2; }
 #score { background: var(--slate); border: 3px solid var(--copper); border-radius: .5rem; padding: .7rem .9rem; }
 #score p { margin: 0; } #score .now { font-size: 3.4rem; font-weight: 900; line-height: 1.05; font-variant-numeric: tabular-nums; }
 #score ol { list-style: none; margin: .4rem 0 0; padding: 0; display: grid; gap: .4rem; }
-#score ol.turn { grid-template-columns: repeat(3, 1fr); }
-.turn li { border: 2px solid #fff; border-radius: .35rem; padding: .3rem; text-align: center; font-weight: 700; }
+#score ol.turn { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.turn li { border: 2px solid #fff; border-radius: .35rem; padding: .3rem 0; text-align: center; font-weight: 700; }
 .turn li.open { border: 2px dashed #b9c4d4; font-weight: 400; color: #dfe6ef; }
 #score .others { border-top: 1px solid #7385a0; margin-top: .7rem; padding-top: .5rem; }
 .others li { display: flex; justify-content: space-between; } .others b { font-variant-numeric: tabular-nums; }
@@ -50,7 +50,9 @@ summary { cursor: pointer; font-weight: 700; padding: .65rem 0; } #more p { marg
 pre { max-height: 14rem; overflow: auto; font-size: .7rem; white-space: pre-wrap; }
 :focus-visible { outline: 3px solid var(--gold); outline-offset: 3px; }
 
-@media (max-width: 52rem) {
+@media (max-width: 24rem) { .grid { grid-template-columns: minmax(0, 1fr); } .grid > * { justify-self: start; } .range { flex-wrap: wrap; } .turn li { font-size: .9rem; } }
+/* Quer bleibt es zweispaltig, sonst lägen Punkte und Kamerabild unter der Scheibe. */
+@media (max-width: 52rem) and (orientation: portrait), (max-width: 36rem) {
   main { grid-template: none / minmax(0, 1fr); padding-block: .8rem; }
   main > :not(#board), #board { grid-area: auto; } #board { position: relative; top: 0; width: min(100%, 72dvh); }
   #score .now { font-size: 2.6rem; }
