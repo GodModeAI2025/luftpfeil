@@ -9,9 +9,9 @@
 [data-wall=eigen] { --wall: #22262e; --deep: #1d222b; --image: var(--eigen); --light: #0000; }
 :root { background: var(--wall); }
 body::before { content: ""; position: fixed; inset: 0; z-index: -1; background: var(--image, none) center / cover; }
-[data-wall]:not([data-wall=himbeere]) { & #board { box-shadow: 0 1.2rem 2.2rem #000c; } & #board::before { content: ""; position: absolute; inset: -34%; z-index: -1; border-radius: 50%; background: radial-gradient(closest-side, var(--light) 55%, #0000); pointer-events: none; }
+[data-wall]:not([data-wall=himbeere]) { & #board::before { content: ""; position: absolute; inset: -34%; z-index: -1; border-radius: 50%; background: radial-gradient(circle closest-side at 50% 52%, #000d 58%, #0000 69%), radial-gradient(closest-side, var(--light) 55%, #0000); pointer-events: none; }
   & h1, & #play { background: color-mix(in srgb, var(--deep) 90%, #0000); border-radius: .5rem; padding: .7rem .9rem; } }
-body { margin: 0; min-height: 100dvh; overflow-x: clip; color: #fff; font: 1rem/1.45 "Avenir Next", "Segoe UI", system-ui, sans-serif; }
+body { overflow-wrap: anywhere; margin: 0; min-height: 100dvh; overflow-x: clip; color: #fff; font: 1rem/1.45 "Avenir Next", "Segoe UI", system-ui, sans-serif; }
 main { display: grid; grid-template: auto auto auto 1fr / minmax(0, 1fr) 21rem; gap: .9rem 2rem; max-width: 100rem; margin: auto; padding: 1.2rem max(1.4rem, env(safe-area-inset-right)) 1.2rem max(1.4rem, env(safe-area-inset-left)); }
 h1 { margin: 0; font-size: 1.7rem; font-weight: 900; letter-spacing: -.02em; line-height: 1.1; }
 main > :not(#board) { grid-column: 2; position: relative; z-index: 1; }
@@ -37,8 +37,8 @@ main > :not(#board) { grid-column: 2; position: relative; z-index: 1; }
 #score { background: var(--slate); border: 3px solid var(--copper); border-radius: .5rem; padding: .7rem .9rem; }
 #score p { margin: 0; } #score .now { font-size: 3.4rem; font-weight: 900; line-height: 1.05; font-variant-numeric: tabular-nums; }
 #score ol { list-style: none; margin: .4rem 0 0; padding: 0; display: grid; gap: .4rem; }
-#score ol.turn { grid-template-columns: repeat(3, 1fr); }
-.turn li { border: 2px solid #fff; border-radius: .35rem; padding: .3rem; text-align: center; font-weight: 700; }
+#score ol.turn { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.turn li { border: 2px solid #fff; border-radius: .35rem; padding: .3rem 0; text-align: center; font-weight: 700; }
 .turn li.open { border: 2px dashed #b9c4d4; font-weight: 400; color: #dfe6ef; }
 #score .others { border-top: 1px solid #7385a0; margin-top: .7rem; padding-top: .5rem; }
 .others li { display: flex; justify-content: space-between; } .others b { font-variant-numeric: tabular-nums; }
@@ -65,7 +65,9 @@ summary { cursor: pointer; font-weight: 700; padding: .65rem 0; } #more p { marg
 pre { max-height: 14rem; overflow: auto; font-size: .7rem; white-space: pre-wrap; }
 :focus-visible { outline: 3px solid var(--gold); outline-offset: 3px; }
 
-@media (max-width: 52rem) {
+@media (max-width: 24rem) { .grid { grid-template-columns: minmax(0, 1fr); } .grid > * { justify-self: start; } .range { flex-wrap: wrap; } .turn li { font-size: .9rem; } }
+/* Quer bleibt es zweispaltig, sonst lägen Punkte und Kamerabild unter der Scheibe. */
+@media (max-width: 52rem) and (orientation: portrait), (max-width: 36rem) {
   main { grid-template: none / minmax(0, 1fr); padding-block: .8rem; }
   main > :not(#board), #board { grid-area: auto; } #board { position: relative; top: 0; width: min(100%, 72dvh); }
   #score .now { font-size: 2.6rem; }
