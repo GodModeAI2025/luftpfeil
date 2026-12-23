@@ -99,7 +99,8 @@ export class Thrower {
       if (other ? !h.missed && d < 0.15 : d < Math.max(0.7, 0.35 + (t - h.t) / 1000)) pairs.push({ d, h, s });
     }
     for (const h of this.hands) h.taking = false;
-    for (const { h, s } of pairs.sort((a, b) => a.d - b.d)) {
+    // Eben erst aufgetauchte Hände wählen zuletzt, sonst nimmt nach einem falsch erkannten Bild eine Scheinhand der echten den Platz weg.
+    for (const { h, s } of pairs.sort((a, b) => !a.h.shape - !b.h.shape || a.d - b.d)) {
       if (done.has(h) || done.has(s)) continue;
       done.add(h).add(s);
       this.update(h, s, t);

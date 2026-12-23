@@ -72,6 +72,13 @@ test('eine fremde offene Hand wirft den Pfeil nicht', () => {
   assert.equal(run([...mine, [900, (p) => [...(p > 0.3 && p < 0.7 ? [] : [side('Right', cx, SHUT)]), side('Left', cx + 0.6 - 1.2 * p, OPEN)]]]).types, 'take', 'zieht davor vorbei');
   assert.equal(run([...mine, [200, () => [side('Left', cx, SHUT)]], [200, () => [side('Left', cx, OPEN)]]]).types, 'take throw', 'Seite falsch erkannt, Hand ohne Lücke da');
 });
+test('ein Bild mit falsch erkannter Seite im Schwung kostet den Wurf nicht', () => {
+  for (const fps of [12, 24, 30, 60]) {
+    const one = (y, grip, side) => [1000 / fps - 0.1, () => [{ ...hand(cx, y, grip), side }]], calm = (ms, grip) => [ms, () => [{ ...hand(cx, 0.4, grip), side: 'Left' }]];
+    const { events, types } = run([calm(400, OPEN), calm(900, SHUT), one(0.45, SHUT, 'Left'), one(0.65, SHUT, 'Right'), one(0.75, OPEN, 'Left'), one(0.8, OPEN, 'Left'), one(0.8, OPEN, 'Left')], { fps });
+    assert.equal(types, 'take throw', `${fps} Bilder`); near(events[1].y, -84, 10);
+  }
+});
 test('ein Ausreißer zählt nicht weiter, wenn der Griff danach unklar ist', () => {
   assert.equal(run([still(300, OPEN), still(900, SHUT), [33, () => [hand(cx, cy, OPEN)]], still(300, 0.5)]).types, 'take');
 });

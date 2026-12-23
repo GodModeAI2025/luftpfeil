@@ -1,5 +1,5 @@
 import { hit, play } from './rules.js';
-import { Aim, LIMIT, Thrower, measure } from './gesture.js';
+import { Aim, LIMIT, LOST, Thrower, measure } from './gesture.js';
 import { SIZE, boardSvg, dartSvg } from './board.js';
 import { BONES, camera, detect, forget, load } from './hand.js';
 
@@ -95,7 +95,8 @@ function count(who) {
 let mode = null, spot = { x: 0, y: 0 }, press = null;
 const sway = (t) => ({ x: scatter() * (Math.sin(t / 430) + 0.5 * Math.sin(t / 190 + 1)), y: scatter() * (Math.cos(t / 510) + 0.5 * Math.sin(t / 230)) });
 const reach = (v) => Math.min(Math.max(v, -LIMIT), LIMIT);
-const holding = () => Boolean(press || thrower?.held);
+// Bleibt das Kamerabild stehen, sperrt die Hand Maus und Tasten nicht länger als eine verlorene Hand.
+const holding = () => Boolean(press || (thrower?.held && performance.now() - thrower.held.t <= LOST));
 
 function toSpot(e) {
   const r = board.getBoundingClientRect(), mm = SIZE / r.width;

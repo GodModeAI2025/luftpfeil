@@ -121,6 +121,10 @@ async function check(name) {
     await page.setViewportSize({ width: 1280, height: 800 }); await page.evaluate(() => scrollTo(0, 0)); await page.mouse.move(...await spotOf(page, 0, -103)); await page.mouse.down(); await page.waitForTimeout(480);
     await page.evaluate(() => { const b = document.getElementById('board'), r = b.getBoundingClientRect(); for (const type of ['pointermove', 'pointerup']) b.dispatchEvent(new PointerEvent(type, { pointerId: window.zeiger, clientX: r.left + 20, clientY: r.top + r.height / 2 })); });
     await page.mouse.up(); assert.ok(await gap([0, -103]) < 1.5, 'Loslassen in Bewegung');
+    // Doppelklick: Der zweite, ungezielte Druck im selben Bild wirft nicht noch einmal auf das alte Ziel.
+    await page.mouse.down(); await page.waitForTimeout(480); const n = (await throwsOf()).length;
+    await page.evaluate(() => { const b = document.getElementById('board'), r = b.getBoundingClientRect(), o = { pointerId: window.zeiger, clientX: r.left + r.width / 2, clientY: r.top + r.height / 2 }; for (const type of ['pointerup', 'pointerdown', 'pointerup']) b.dispatchEvent(new PointerEvent(type, o)); });
+    await page.mouse.up(); assert.equal((await throwsOf()).length, n + 1, 'Doppelklick');
     const box = await page.locator('#board').boundingBox(), cent = (v) => Math.round(v * 100) / 100, edge = [];
     for (let y = Math.ceil(box.y); y < box.y + box.height && !edge.length; y++) for (let x = Math.ceil(box.x); x < box.x + box.width; x++) {
       const px = (x - box.x - box.width / 2) * 480 / box.width, py = (y - box.y - box.height / 2) * 480 / box.width;
@@ -209,6 +213,7 @@ async function check(name) {
     await page.evaluate(() => { window.szene = { foto: 'offen', x: 0, y: 0, einmal: true }; }); await page.waitForTimeout(500);
     assert.equal(await page.locator('#darts > g').count(), 0, 'Standbild');
     await page.evaluate(() => { window.szene = { foto: 'zu', x: 0, y: 0 }; window.steht = false; }); await page.waitForTimeout(700); assert.match(await status(page), /Ziel steht/);
+    await page.evaluate(() => { window.steht = true; }); await page.waitForTimeout(1100); await mouse(page, 0, 0); assert.equal((await boxes(page))[0], 'Bull', 'Maus geht auch bei Standbild'); await page.evaluate(() => { window.steht = false; }); await page.waitForTimeout(300);
     await page.evaluate(() => window.grafik.getExtension('WEBGL_lose_context').loseContext()); await says(page, 'ausgefallen');
     assert.deepEqual(await page.evaluate(() => window.spuren.map((t) => t.readyState)), ['ended']);
     await page.evaluate(() => { window.szene.foto = 'offen'; }); await page.click('#camera'); await says(page, 'So nimmst du einen Pfeil', 20000); await page.waitForTimeout(500);
@@ -260,6 +265,7 @@ async function check(name) {
       assert.deepEqual(await page.evaluate(async (u) => { const i = new Image(); i.src = u; await i.decode(); return [i.naturalWidth, i.naturalHeight]; }, url), [2048, 1280]);
       await accessible(page); await shot(page, 'wand-' + wall.toLowerCase());
     }
+    if (name !== 'webkit') { await page.emulateMedia({ forcedColors: 'active' }); assert.deepEqual(await page.evaluate(() => ['neon', 'holz'].map((w) => getComputedStyle(document.querySelector('.sample.' + w)).borderTopWidth)), ['6px', '3px'], 'Auswahl bei erzwungenen Farben'); await page.emulateMedia({ forcedColors: 'none' }); }
     assert.equal(seen.size, 3); await page.focus('[value=neon]'); await page.keyboard.press('ArrowLeft'); assert.equal(await choice(), 'holz', 'mit Pfeiltasten');
     await page.reload(); assert.equal(await choice(), 'holz'); await page.click('summary:has-text("Wand aussuchen")'); assert.equal(await page.locator('#mine').isVisible(), false);
     await page.setInputFiles('#file', { name: 'kaputt.png', mimeType: 'image/png', buffer: Buffer.from('kein Bild') }); await says(page, 'nicht öffnen'); assert.equal(await choice(), 'holz');
@@ -276,7 +282,7 @@ async function check(name) {
     });
     const length = () => page.evaluate(() => localStorage['luftpfeil-wand'].length), before = await length();
     await page.evaluate(() => window.waehle(window.dateien[0])); await page.waitForFunction((n) => localStorage['luftpfeil-wand'].length !== n, before, { timeout: 15000 });
-    assert.ok(await length() > 3e5); assert.match(await image(), /^url\("data:image\/jpeg/, 'Rauschbild hängt');
+    assert.ok(await length() > 3e5); assert.equal((await image()).length, await length() + 7, 'Rauschbild hängt');
     await page.evaluate(() => { window.bremse = true; window.waehle(window.dateien[0]); window.waehle(window.dateien[1]); }); await page.waitForTimeout(1500); assert.ok(await length() < 5000, 'zuletzt gewähltes Bild');
     await page.evaluate(() => { localStorage['luftpfeil-wand'] = 'data:image/jpeg;base64,x"); color: red'; }); await page.reload(); assert.equal(await choice(), 'himbeere', 'verbogenes Bild');
     await page.evaluate(() => { const set = Storage.prototype.setItem; Storage.prototype.setItem = function (k, v) { if (k === 'luftpfeil-wand') throw new DOMException('', 'QuotaExceededError'); return set.call(this, k, v); }; });
