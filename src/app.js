@@ -16,15 +16,15 @@ const rules = (g) => ({ start: pick(g?.start, [101, 301, 501], 301), players: pi
 let game = rules(saved.game), next = rules(saved.next ?? saved.game), cleared = false, timer = 0;
 const list = (v) => (Array.isArray(v) && v.every((p) => Array.isArray(p) && p.length === 2 && p.every(Number.isFinite)) ? v : []);
 let throws = list(saved.throws), previous = list(saved.previous?.throws).length ? { game: rules(saved.previous.game), throws: list(saved.previous.throws) } : null;
-let wall = pick(saved.wall, ['himbeere', 'kneipe', 'holz', 'neon', 'eigen'], 'himbeere');
-let easy = saved.easy !== false, spread = pick(saved.spread, [0, 5, 12, 22], 5), gain = within(saved.gain, 320, 1000, 560), grip = within(saved.grip, 0.7, 1.4, 1);
-const save = () => { try { localStorage.setItem(KEY, JSON.stringify({ game, next, throws, previous, easy, spread, gain, grip, wall })); } catch { /* Ohne Speicher spielt es sich genauso. */ } };
+let wall = pick(saved.wall, ['kneipe', 'holz', 'neon', 'eigen'], 'kneipe');
+let easy = saved.easy !== false, mirror = saved.mirror === true, spread = pick(saved.spread, [0, 5, 12, 22], 5), gain = within(saved.gain, 320, 1000, 560), grip = within(saved.grip, 0.7, 1.4, 1);
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify({ game, next, throws, previous, easy, mirror, spread, gain, grip, wall })); } catch { /* Ohne Speicher spielt es sich genauso. */ } };
 
 const text = (tag, content, cls) => { const e = document.createElement(tag); e.textContent = content; if (cls) e.className = cls; return e; };
 const say = (message) => { if ($('status').textContent !== message) $('status').textContent = message; };
 const name = (i) => `Spieler ${i + 1}`;
 const KEYS = 'Pfeiltasten zielen, Leertaste wirft.';
-const PINCH = 'Daumen und Zeigefinger zusammen: So nimmst du einen Pfeil.';
+const PINCH = 'Daumen und Zeigefinger zusammen: So nimmst du einen Pfeil.', SHOW = 'Zeig der Kamera deine offene Hand.', GONE = 'Hand aus dem Bild. Der Pfeil ist wieder da.';
 
 function render(fresh = false) {
   const s = play(game, throws, cleared);
@@ -138,8 +138,8 @@ board.addEventListener('keydown', (e) => {
 board.addEventListener('blur', () => { if (mode === 'keys') mode = null; });
 
 // Kamera
-let thrower = null, stream = null, tracker = null, attempt = 0, wanted = false, image = true, worked = false, shapes = [];
-const idle = () => (over() ? 'Das Spiel ist aus. „Neues Spiel“ beginnt von vorn.' : stream ? PINCH : 'Schalte die Kamera an oder drücke auf die Scheibe, halte still und lass los.');
+let thrower = null, stream = null, tracker = null, attempt = 0, wanted = false, image = true, counted = false, worked = false, shapes = [];
+const idle = () => (over() ? 'Das Spiel ist aus. „Neues Spiel“ beginnt von vorn.' : stream ? (thrower?.hands.length ? PINCH : SHOW) : 'Schalte die Kamera an oder drücke auf die Scheibe, halte still und lass los.');
 const WHY = {
   NotAllowedError: 'Die Kamera ist für diese Seite nicht freigegeben. Erlaube sie im Browser oder wirf mit Maus, Finger oder Tastatur.',
   NotFoundError: 'Keine Kamera gefunden. Mit Maus, Finger oder Tastatur geht es auch.',
@@ -151,8 +151,8 @@ const AWAY = 'Die Kamera ging aus, weil du den Tab gewechselt hast.';
 const DEAD = 'Die Handerkennung ließ sich nicht starten. Mit Maus, Finger oder Tastatur geht es auch.', FELL = 'Die Handerkennung ist ausgefallen. Schalte die Kamera noch einmal an.';
 
 // Nur neue Kamerabilder zählen. Die Laufzeit des Videos geht auch weiter, wenn dasselbe Bild stehen bleibt.
-// shortcut: Browser ohne diese Meldung (Firefox bis 131) werten jedes Bild mehrfach aus, bei Bedarf dort Bilder vergleichen
-video.requestVideoFrameCallback?.(function fresh() { image = true; video.requestVideoFrameCallback(fresh); });
+// shortcut: Solange sich keins meldet (Firefox bis 131 kann es nicht), wird jedes mehrfach ausgewertet, bei Bedarf dort Bilder vergleichen
+video.requestVideoFrameCallback?.(function fresh() { image = counted = true; video.requestVideoFrameCallback(fresh); });
 
 async function on() {
   const mine = ++attempt;
@@ -170,8 +170,8 @@ async function on() {
     got.getVideoTracks()[0].addEventListener('ended', () => { if (stream === got) off('Die Kamera wurde getrennt.'); });
     const [found] = await Promise.all([load(() => { if (wanted) off(FELL); }), video.play()]);
     if (mine !== attempt) return;
-    tracker = found; worked = false; thrower = new Thrower(); Object.assign(thrower, { gain, grip });
-    $('view').hidden = false; $('camera').textContent = 'Kamera aus'; $('camera').classList.remove('main');
+    tracker = found; worked = counted = false; image = true; thrower = new Thrower(); Object.assign(thrower, { gain, grip });
+    $('view').hidden = $('self').hidden = false; $('camera').textContent = 'Kamera aus'; $('camera').classList.remove('main');
     say(idle()); loop();
   } catch (e) {
     if (mine === attempt) off(WHY[e?.name] ?? DEAD);
@@ -183,7 +183,7 @@ function off(message) {
   attempt++; wanted = false;
   stream?.getTracks().forEach((t) => t.stop());
   stream = null; tracker = null; thrower = null; shapes = []; video.srcObject = null;
-  $('view').hidden = true; $('camera').textContent = 'Kamera an'; $('camera').classList.add('main');
+  $('view').hidden = $('self').hidden = true; $('camera').textContent = 'Kamera an'; $('camera').classList.add('main');
   say(message ?? idle());
 }
 $('camera').addEventListener('click', () => (wanted ? off() : on()));
@@ -191,20 +191,21 @@ document.addEventListener('visibilitychange', () => { if (document.hidden && str
 
 function look(now) {
   if (video.readyState < 2 || !image) return;
-  image = !video.requestVideoFrameCallback;
+  image = !counted;
   const aspect = video.videoWidth / video.videoHeight;
   let result;
   try { result = detect(tracker, video); } catch { forget(); return off(worked ? FELL : DEAD); }
   worked = true;
   shapes = result.landmarks;
   const event = thrower.frame(now, shapes.map((h, i) => ({ ...measure(h, result.worldLandmarks[i], aspect), side: result.handedness[i][0].categoryName })), aspect);
-  sketch(aspect);
+  if (mirror) sketch(aspect);
   if (over() || press) return; // Solange Maus oder Finger zielen, hat die Hand Pause.
   if (event?.type === 'take') { if (mode === 'keys') mode = null; take('Ziele und halte kurz still.'); }
   else if (event?.type === 'throw') land(event.x, event.y);
   else if (event?.type === 'early') say('Losgelassen, bevor das Ziel stand. Der Pfeil ist wieder da.');
-  else if (event?.type === 'lost') say('Hand aus dem Bild. Der Pfeil ist wieder da.');
+  else if (event?.type === 'lost') say(GONE);
   else if (thrower.held) say(thrower.aim.ready(thrower.held.t) ? 'Ziel steht. Wirf und öffne die Finger.' : 'Ziele und halte kurz still.');
+  else if ([PINCH, SHOW, ...(thrower.hands.length ? [GONE] : [])].includes($('status').textContent)) say(idle());
 }
 
 // Handskelett und Zielfeld über dem Kamerabild. Das Bild ist per CSS gespiegelt, die Zeichnung ebenso.
@@ -291,7 +292,7 @@ $('file').addEventListener('change', async () => {
   let mine = null;
   try { mine = localStorage.getItem(PICTURE); } catch { /* Ohne Speicher gibt es kein gemerktes Bild. */ }
   if (/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(mine)) hang(mine); else mine = null;
-  paint(wall === 'eigen' && !mine ? 'himbeere' : wall);
+  paint(wall === 'eigen' && !mine ? 'kneipe' : wall);
 }
 
 // Knöpfe und Einstellungen
@@ -311,6 +312,8 @@ for (const id of ['start', 'players']) { $(id).value = next[id]; $(id).addEventL
 $('out').checked = next.out; $('out').addEventListener('change', () => { next.out = $('out').checked; save(); });
 const swap = () => { easy = $('easy').checked; $('spread').disabled = easy; };
 $('easy').checked = easy; swap(); $('easy').addEventListener('change', () => { swap(); save(); });
+const reveal = () => { mirror = $('mirror').checked; $('view').classList.toggle('away', !mirror); };
+$('mirror').checked = mirror; reveal(); $('mirror').addEventListener('change', () => { reveal(); save(); });
 $('spread').value = spread; $('spread').addEventListener('change', () => { spread = Number($('spread').value); save(); });
 $('gain').value = gain; $('gain').addEventListener('input', () => { gain = Number($('gain').value); if (thrower) thrower.gain = gain; save(); });
 $('grip').value = grip; $('grip').addEventListener('input', () => { grip = Number($('grip').value); if (thrower) thrower.grip = grip; save(); });

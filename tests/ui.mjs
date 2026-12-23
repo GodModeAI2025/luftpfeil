@@ -155,8 +155,12 @@ async function check(name) {
     const page = await open(); await page.evaluate(() => { window.szene = { foto: 'offen', x: 0, y: 0 }; });
     await page.click('#camera'); await says(page, 'So nimmst du einen Pfeil', 20000);
     assert.deepEqual(await page.evaluate(() => [window.wunsch.audio, window.spuren.length]), [false, 1]);
+    // Das eigene Bild ist aus, bis man es anhakt. Geworfen wird mit und ohne Bild.
+    const seen = () => page.evaluate(() => { const r = document.getElementById('view').getBoundingClientRect(); return [r.width > 100, getComputedStyle(document.getElementById('view')).opacity]; });
+    assert.deepEqual(await seen(), [false, '0']);
     const targets = [[0, -100], [70, 20], [-60, 40]];
     for (const [i, [x, y]] of targets.entries()) {
+      if (i) { await page.setChecked('#mirror', i === 1); assert.deepEqual(await seen(), i === 1 ? [true, '1'] : [false, '0']); }
       await page.evaluate((s) => { window.szene = s; }, { foto: 'offen', x, y }); await page.waitForTimeout(500);
       await page.evaluate((s) => { window.szene = s; }, { foto: 'zu', x, y }); await says(page, 'Ziel steht', 8000); await page.waitForTimeout(500);
       const field = await page.evaluate(() => document.querySelector('.lit')?.dataset.field);
@@ -171,7 +175,8 @@ async function check(name) {
     await accessible(page);
     await page.click('#camera'); assert.deepEqual(await page.evaluate(() => window.spuren.map((t) => t.readyState)), ['ended']); assert.equal(await page.locator('#view').isVisible(), false);
     await page.click('#camera'); await page.waitForFunction(() => window.spuren.length === 2 && !document.getElementById('view').hidden, null, { timeout: 15000 });
-    await page.waitForTimeout(400); assert.match(await status(page), /Daumen/, 'zweites Einschalten');
+    await says(page, 'So nimmst du einen Pfeil'); await page.evaluate(() => { window.szene = null; }); await says(page, 'Zeig der Kamera deine offene Hand');
+    assert.equal(await page.evaluate(() => JSON.parse(localStorage.luftpfeil).mirror), false);
     await page.evaluate(() => { Object.defineProperty(document, 'hidden', { value: true }); document.dispatchEvent(new Event('visibilitychange')); });
     assert.match(await status(page), /Tab gewechselt/); assert.equal(await page.evaluate(() => window.spuren.every((t) => t.readyState === 'ended')), true);
     assert.deepEqual(await page.evaluate(() => window.verstoss), []); await page.context().close();
@@ -203,7 +208,8 @@ async function check(name) {
     await scene({ foto: 'offen', x: -60, y: 40 }); await page.waitForFunction(() => document.querySelectorAll('#darts > g').length === 1, null, { timeout: 8000 }); await page.mouse.up(); assert.equal(await count(), 1); assert.equal((await boxes(page))[0], field);
     await page.waitForTimeout(400); await page.mouse.down(); await says(page, 'Ruhig'); await scene({ foto: 'zu', x: -60, y: 40 }); await page.waitForTimeout(600); assert.ok(await talk() < 3, 'Hand redet nicht dazwischen'); assert.equal(await lit(), 'T20'); await page.mouse.up(); assert.equal((await boxes(page))[1], 'T20');
     await says(page, 'Ziel steht', 8000); await scene(null); await page.waitForTimeout(720); assert.equal(await page.evaluate(() => document.getElementById('ghost').classList.contains('sure')), true, 'Ziel bleibt stehen'); assert.match(await status(page), /Ziel steht/);
-    await scene({ foto: 'offen', x: -60, y: 60 }); await page.waitForFunction(() => document.querySelectorAll('#darts > g').length === 3, null, { timeout: 8000 }); assert.equal((await boxes(page))[2], field); await page.context().close();
+    await scene({ foto: 'offen', x: -60, y: 60 }); await page.waitForFunction(() => document.querySelectorAll('#darts > g').length === 3, null, { timeout: 8000 }); assert.equal((await boxes(page))[2], field);
+    await scene({ foto: 'zu', x: 0, y: 0 }); await says(page, 'Ziel steht', 8000); await scene(null); await says(page, 'Hand aus dem Bild'); await scene({ foto: 'offen', x: 0, y: 0 }); await says(page, 'So nimmst du einen Pfeil'); await page.context().close();
   });
   await step('Standbild, Kamerabild außer Sicht, Grafik entzogen', async () => {
     let page = await open(); await page.evaluate(() => { const get = HTMLCanvasElement.prototype.getContext; HTMLCanvasElement.prototype.getContext = function (type, o) { const c = get.call(this, type, o); if (/webgl/.test(type)) window.grafik = c; return c; }; window.szene = { foto: 'offen', x: 0, y: 0 }; });
@@ -213,7 +219,7 @@ async function check(name) {
     await page.evaluate(() => { window.szene = { foto: 'offen', x: 0, y: 0, einmal: true }; }); await page.waitForTimeout(500);
     assert.equal(await page.locator('#darts > g').count(), 0, 'Standbild');
     await page.evaluate(() => { window.szene = { foto: 'zu', x: 0, y: 0 }; window.steht = false; }); await page.waitForTimeout(700); assert.match(await status(page), /Ziel steht/);
-    await page.evaluate(() => { window.steht = true; }); await page.waitForTimeout(1100); await mouse(page, 0, 0); assert.equal((await boxes(page))[0], 'Bull', 'Maus geht auch bei Standbild'); await page.evaluate(() => { window.steht = false; }); await page.waitForTimeout(300);
+    await page.evaluate(() => { window.steht = true; }); await page.check('#mirror'); await page.waitForTimeout(1100); await mouse(page, 0, 0); assert.equal((await boxes(page))[0], 'Bull', 'Maus geht auch bei Standbild'); await page.evaluate(() => { window.steht = false; }); await page.waitForTimeout(300);
     await page.evaluate(() => window.grafik.getExtension('WEBGL_lose_context').loseContext()); await says(page, 'ausgefallen');
     assert.deepEqual(await page.evaluate(() => window.spuren.map((t) => t.readyState)), ['ended']);
     await page.evaluate(() => { window.szene.foto = 'offen'; }); await page.click('#camera'); await says(page, 'So nimmst du einen Pfeil', 20000); await page.waitForTimeout(500);
@@ -256,16 +262,16 @@ async function check(name) {
     }
   });
   await step('Wände wechseln, eigenes Bild, Merken', async () => {
-    const page = await open(), image = () => page.evaluate(() => getComputedStyle(document.body, '::before').backgroundImage), choice = () => page.evaluate(() => document.documentElement.dataset.wall);
-    assert.equal(await choice(), 'himbeere'); assert.equal(await image(), 'none'); await page.click('summary:has-text("Wand aussuchen")');
+    const page = await open({ store: { wall: 'himbeere' } }), image = () => page.evaluate(() => getComputedStyle(document.body, '::before').backgroundImage), choice = () => page.evaluate(() => document.documentElement.dataset.wall);
+    assert.equal(await choice(), 'kneipe', 'eine Wand, die es nicht mehr gibt'); await page.click('summary:has-text("Wand aussuchen")'); assert.equal(await page.locator('#walls label:visible').count(), 3);
     const seen = new Set();
-    for (const wall of ['Kneipe', 'Holz', 'Neon']) {
+    for (const wall of ['Holz', 'Neon', 'Kneipe']) {
       await page.locator('#walls label', { hasText: wall }).click(); assert.equal(await choice(), wall.toLowerCase());
       const url = (await image()).match(/url\("(data:image\/webp[^"]+)"\)/)[1]; seen.add(url);
       assert.deepEqual(await page.evaluate(async (u) => { const i = new Image(); i.src = u; await i.decode(); return [i.naturalWidth, i.naturalHeight]; }, url), [2048, 1280]);
       await accessible(page); await shot(page, 'wand-' + wall.toLowerCase());
     }
-    if (name !== 'webkit') { await page.emulateMedia({ forcedColors: 'active' }); assert.deepEqual(await page.evaluate(() => ['neon', 'holz'].map((w) => getComputedStyle(document.querySelector('.sample.' + w)).borderTopWidth)), ['6px', '3px'], 'Auswahl bei erzwungenen Farben'); await page.emulateMedia({ forcedColors: 'none' }); }
+    if (name !== 'webkit') { await page.emulateMedia({ forcedColors: 'active' }); assert.deepEqual(await page.evaluate(() => ['kneipe', 'holz'].map((w) => getComputedStyle(document.querySelector('.sample.' + w)).borderTopWidth)), ['6px', '3px'], 'Auswahl bei erzwungenen Farben'); await page.emulateMedia({ forcedColors: 'none' }); }
     assert.equal(seen.size, 3); await page.focus('[value=neon]'); await page.keyboard.press('ArrowLeft'); assert.equal(await choice(), 'holz', 'mit Pfeiltasten');
     await page.reload(); assert.equal(await choice(), 'holz'); await page.click('summary:has-text("Wand aussuchen")'); assert.equal(await page.locator('#mine').isVisible(), false);
     await page.setInputFiles('#file', { name: 'kaputt.png', mimeType: 'image/png', buffer: Buffer.from('kein Bild') }); await says(page, 'nicht öffnen'); assert.equal(await choice(), 'holz');
@@ -284,9 +290,9 @@ async function check(name) {
     await page.evaluate(() => window.waehle(window.dateien[0])); await page.waitForFunction((n) => localStorage['luftpfeil-wand'].length !== n, before, { timeout: 15000 });
     assert.ok(await length() > 3e5); assert.equal((await image()).length, await length() + 7, 'Rauschbild hängt');
     await page.evaluate(() => { window.bremse = true; window.waehle(window.dateien[0]); window.waehle(window.dateien[1]); }); await page.waitForTimeout(1500); assert.ok(await length() < 5000, 'zuletzt gewähltes Bild');
-    await page.evaluate(() => { localStorage['luftpfeil-wand'] = 'data:image/jpeg;base64,x"); color: red'; }); await page.reload(); assert.equal(await choice(), 'himbeere', 'verbogenes Bild');
+    await page.evaluate(() => { localStorage['luftpfeil-wand'] = 'data:image/jpeg;base64,x"); color: red'; }); await page.reload(); assert.equal(await choice(), 'kneipe', 'verbogenes Bild');
     await page.evaluate(() => { const set = Storage.prototype.setItem; Storage.prototype.setItem = function (k, v) { if (k === 'luftpfeil-wand') throw new DOMException('', 'QuotaExceededError'); return set.call(this, k, v); }; });
-    await page.setInputFiles('#file', { name: 'wand.png', mimeType: 'image/png', buffer: photo }); await says(page, 'lässt sich hier aber nicht merken'); await page.reload(); assert.equal(await choice(), 'himbeere');
+    await page.setInputFiles('#file', { name: 'wand.png', mimeType: 'image/png', buffer: photo }); await says(page, 'lässt sich hier aber nicht merken'); await page.reload(); assert.equal(await choice(), 'kneipe');
     assert.deepEqual((await page.evaluate(() => window.verstoss)), []); await page.context().close();
   });
   await step('verbogener Speicher', async () => {

@@ -21,13 +21,14 @@ Ohne Kamera geht es auch: auf die Scheibe drücken, stillhalten, loslassen. Oder
 
 Gespielt wird 101, 301 oder 501 mit einer bis vier Personen, auf Wunsch mit Doppel am Ende. „Pfeil zurück“ nimmt einen Wurf nach dem anderen zurück, auch über Aufnahmen hinweg.
 
-Die Wand hinter der Scheibe lässt sich wechseln: Himbeere, Kneipe mit Backstein, Holzdielen, Beton mit Neonröhren oder ein eigenes Bild. Dein Bild wird verkleinert und nur in deinem Browser gemerkt.
+Die Wand hinter der Scheibe lässt sich wechseln: Kneipe mit Backstein, Holzdielen, Beton mit Neonröhren oder ein eigenes Bild. Dein Bild wird verkleinert und nur in deinem Browser gemerkt.
 
 ### Wenn es hakt
 
 - **Der Pfeil lässt sich schlecht greifen oder fällt von selbst:** Unter „Spiel und Wurf einstellen“ den Fingerabstand beim Halten verschieben.
 - **Das Fadenkreuz zappelt oder du musst zu weit ausholen:** Dort den Handweg ändern.
-- **Das Zielfeld sitzt falsch:** Mit gehaltenem Pfeil über den Rand der Scheibe hinausfahren. Das Feld kommt mit. Der gestrichelte Kreis im Kamerabild zeigt, wo es gerade liegt.
+- **Das Zielfeld sitzt falsch:** Mit gehaltenem Pfeil über den Rand der Scheibe hinausfahren. Das Feld kommt mit.
+- **Du willst sehen, was die Kamera sieht:** Bei laufender Kamera „Kamerabild zeigen“ anhaken. Dann erscheint dein Bild mit dem erkannten Handskelett, der gestrichelte Kreis darin ist das Zielfeld. Ab Werk ist das Bild aus.
 - **Der Browser gibt die Kamera für eine Datei nicht frei:** `npm start` ausführen und http://localhost:8123 öffnen.
 
 ## Was mit dem Kamerabild passiert

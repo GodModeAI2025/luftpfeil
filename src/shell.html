@@ -1,11 +1,11 @@
 <!doctype html>
-<html lang="de" data-wall="himbeere">
+<html lang="de" data-wall="kneipe">
 <head>
 <meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="{{CSP}}">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="description" content="Darts mit der bloßen Hand vor der Webcam. Eine einzige Datei, nichts verlässt das Gerät.">
-<meta name="theme-color" content="#a80f57">
+<meta name="theme-color" content="#3b1a10">
 <title>Luftpfeil</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='15' fill='%23d0905f'/%3E%3Ccircle cx='16' cy='16' r='12' fill='%2323283a'/%3E%3Ccircle cx='16' cy='16' r='7' fill='%23fff'/%3E%3Ccircle cx='16' cy='16' r='3' fill='%23d81e4a'/%3E%3C/svg%3E">
 <style>{{STYLE}}</style>
@@ -18,9 +18,10 @@
   <p id="keys" hidden>Pfeiltasten bewegen das Fadenkreuz, mit Umschalttaste in großen Schritten. Leertaste oder Eingabetaste wirft.</p>
   <section id="score" aria-label="Punktestand"></section>
   <section id="play" aria-label="Kamera und Steuerung">
-    <div id="view" hidden><video id="video" muted playsinline></video><canvas id="hand"></canvas></div>
+    <div id="view" aria-hidden="true" hidden><video id="video" muted playsinline></video><canvas id="hand"></canvas></div>
     <p id="status" role="status"></p>
     <label class="easy"><input id="easy" type="checkbox"><span><b>Easy Mode</b>Zeigt beim Zielen, wo der Pfeil landet.</span></label>
+    <label class="easy" id="self" hidden><input id="mirror" type="checkbox"><span><b>Kamerabild zeigen</b>Hilft, wenn deine Hand nicht erkannt wird.</span></label>
     <div class="buttons">
       <button id="camera" class="main" type="button">Kamera an</button>
       <button id="undo" type="button">Pfeil zurück</button>
@@ -31,7 +32,6 @@
     <details>
       <summary>Wand aussuchen</summary>
       <fieldset id="walls" aria-label="Wand hinter der Scheibe">
-        <label><input type="radio" name="wall" value="himbeere"><span class="sample"></span>Himbeere</label>
         <label><input type="radio" name="wall" value="kneipe"><span class="sample kneipe"></span>Kneipe</label>
         <label><input type="radio" name="wall" value="holz"><span class="sample holz"></span>Holz</label>
         <label><input type="radio" name="wall" value="neon"><span class="sample neon"></span>Neon</label>
