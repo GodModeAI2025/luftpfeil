@@ -16,8 +16,9 @@ const rules = (g) => ({ start: pick(g?.start, [101, 301, 501], 301), players: pi
 let game = rules(saved.game), next = rules(saved.next ?? saved.game), cleared = false, timer = 0;
 const list = (v) => (Array.isArray(v) && v.every((p) => Array.isArray(p) && p.length === 2 && p.every(Number.isFinite)) ? v : []);
 let throws = list(saved.throws), previous = list(saved.previous?.throws).length ? { game: rules(saved.previous.game), throws: list(saved.previous.throws) } : null;
+let wall = pick(saved.wall, ['himbeere', 'kneipe', 'holz', 'neon', 'eigen'], 'himbeere');
 let easy = saved.easy !== false, spread = pick(saved.spread, [0, 5, 12, 22], 5), gain = within(saved.gain, 320, 1000, 560), grip = within(saved.grip, 0.7, 1.4, 1);
-const save = () => { try { localStorage.setItem(KEY, JSON.stringify({ game, next, throws, previous, easy, spread, gain, grip })); } catch { /* Ohne Speicher spielt es sich genauso. */ } };
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify({ game, next, throws, previous, easy, spread, gain, grip, wall })); } catch { /* Ohne Speicher spielt es sich genauso. */ } };
 
 const text = (tag, content, cls) => { const e = document.createElement(tag); e.textContent = content; if (cls) e.className = cls; return e; };
 const say = (message) => { if ($('status').textContent !== message) $('status').textContent = message; };
@@ -252,6 +253,38 @@ function draw() {
   place('cross', live); place('mark', gold);
   preview(easy ? gold ?? live : null, gold);
   if (mode || stream) loop();
+}
+
+// Wand hinter der Scheibe. Das eigene Bild liegt verkleinert unter einem eigenen Schlüssel, damit nicht jeder Wurf es neu schreibt.
+const PICTURE = KEY + '-wand', root = document.documentElement;
+const hang = (data) => { root.style.setProperty('--eigen', `url("${data}")`); $('mine').hidden = false; };
+function paint(choice) {
+  wall = choice; root.dataset.wall = wall;
+  document.querySelector(`[name=wall][value=${wall}]`).checked = true;
+  document.querySelector('meta[name=theme-color]').content = getComputedStyle(root).getPropertyValue('--wall').trim();
+}
+$('walls').addEventListener('change', (e) => { paint(e.target.value); save(); });
+$('own').addEventListener('click', () => $('file').click());
+$('file').addEventListener('change', async () => {
+  const file = $('file').files[0];
+  $('file').value = '';
+  if (!file) return;
+  let data;
+  try {
+    const picture = await createImageBitmap(file), scale = Math.min(1, 1920 / Math.max(picture.width, picture.height));
+    const sheet = Object.assign(document.createElement('canvas'), { width: Math.ceil(picture.width * scale), height: Math.ceil(picture.height * scale) }), brush = sheet.getContext('2d');
+    brush.fillStyle = '#22262e'; brush.fillRect(0, 0, sheet.width, sheet.height);
+    brush.drawImage(picture, 0, 0, sheet.width, sheet.height);
+    data = sheet.toDataURL('image/jpeg', 0.82);
+  } catch { return say('Dieses Bild kann der Browser nicht öffnen. JPEG, PNG und WebP gehen.'); }
+  hang(data); paint('eigen'); save();
+  try { localStorage.removeItem(PICTURE); localStorage.setItem(PICTURE, data); say('Dein Bild hängt.'); } catch { say('Dein Bild hängt. Zum Merken ist es zu groß, nach dem Neuladen ist es weg.'); }
+});
+{
+  let mine = null;
+  try { mine = localStorage.getItem(PICTURE); } catch { /* Ohne Speicher gibt es kein gemerktes Bild. */ }
+  if (/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(mine)) hang(mine); else mine = null;
+  paint(wall === 'eigen' && !mine ? 'himbeere' : wall);
 }
 
 // Knöpfe und Einstellungen

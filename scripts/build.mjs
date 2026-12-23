@@ -10,7 +10,7 @@ const model = readFileSync('modell/hand_landmarker.task'), wasm = readFileSync('
 if (sha(model, 'hex') !== 'fbc2a30080c3c557093b5ddfc334698132eb341044ccee322ccf8bcf3607cde1') throw Error('Das Modell ist nicht das geprüfte.');
 
 const bundle = async (entry, extra) => (await build({ entryPoints: [entry], bundle: true, minify: true, write: false, target: 'es2022', logLevel: 'error', ...extra })).outputFiles[0].text.trim();
-const style = await bundle('src/style.css');
+const style = await bundle('src/style.css', { loader: { '.webp': 'dataurl' } });
 const script = (await bundle('src/app.js', { format: 'iife', external: ['node:*'], define: { 'import.meta.url': '""' } })).replaceAll('</script', '<\\/script');
 // Ab Fassung 1.0 meldet die Bibliothek Nutzungsdaten an Google. So eine Fassung soll hier nicht unbemerkt hineinrutschen.
 if (/https:\/\/[\w.]*googleapis|v1\/log|sendBeacon|mediapipeLogger/.test(script)) throw Error('Die Handerkennung will Daten verschicken.');
