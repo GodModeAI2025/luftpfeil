@@ -69,12 +69,14 @@ const over = () => play(game, throws, cleared).winner >= 0;
 // Im Easy Mode landet der Pfeil genau da, wo er vorher zu sehen war.
 const scatter = () => (easy ? 0 : spread);
 
+const cent = (v) => Math.round(v * 100) / 100; // Vorschau und Wurf müssen gleich runden, sonst trennt sie eine Feldgrenze.
+
 function land(x, y) {
   const far = scatter() * Math.sqrt(-2 * Math.log(1 - Math.random())), turn = Math.random() * 2 * Math.PI;
   if (play(game, throws, cleared).over) cleared = true;
-  throws.push([x + far * Math.cos(turn), y + far * Math.sin(turn)].map((v) => Math.round(v * 100) / 100));
+  throws.push([x + far * Math.cos(turn), y + far * Math.sin(turn)].map(cent));
   cleared = false;
-  const s = render(true), h = s.turn.at(-1), rest = `Rest ${s.left[s.who]}.`, dart = `Pfeil ${s.turn.length}: ${h.name}.`;
+  const s = render(true), h = s.turn.at(-1), rest = `Rest ${s.left[s.who]}.`, dart = `${game.players > 1 ? name(s.who) + ', ' : ''}Pfeil ${s.turn.length}: ${h.name}.`;
   const big = h.short === 'Bull' ? 'Bull!' : h.points ? String(h.points) : 'Daneben';
   if (s.winner >= 0) { flash(big, `${name(s.who)} gewinnt`); say(`${dart} ${name(s.who)} gewinnt mit ${count(s.who)} Pfeilen.`); }
   else if (s.bust) { flash(big, 'Überworfen'); say(`${dart} Überworfen, zurück auf ${s.left[s.who]}.`); }
@@ -106,19 +108,18 @@ function take(message) {
   say(message);
 }
 board.addEventListener('pointerdown', (e) => {
-  if (e.button || press || over()) return;
+  if (e.button || holding() || over()) return;
   board.setPointerCapture(e.pointerId);
-  toSpot(e); press = { id: e.pointerId, aim: new Aim() }; mode = 'pointer';
+  toSpot(e); gold = null; press = { id: e.pointerId, aim: new Aim() }; mode = 'pointer';
   take('Halte kurz still.'); loop();
 });
 board.addEventListener('pointermove', (e) => { if (press?.id === e.pointerId) toSpot(e); });
 board.addEventListener('pointerup', (e) => {
   if (press?.id !== e.pointerId) return;
-  toSpot(e);
-  const now = performance.now(), ready = press.aim.ready(now), s = sway(now);
+  const aimed = gold; // Es zählt, was zuletzt zu sehen war, nicht die Stelle des Loslassens.
   press = null; mode = null;
   if (over()) return say(idle()); // Inzwischen kann ein gewonnenes Spiel zurückgeholt worden sein.
-  if (ready) land(spot.x + s.x, spot.y + s.y); else say('Zu schnell. Drücken, kurz stillhalten, dann loslassen.');
+  if (aimed) land(aimed.x, aimed.y); else say('Zu schnell. Drücken, kurz stillhalten, dann loslassen.');
 });
 // Kommt auch nach einem Abbruch durch das System und wenn das Loslassen ausbleibt.
 board.addEventListener('lostpointercapture', (e) => { if (press?.id === e.pointerId) { press = null; mode = null; say(idle()); } });
@@ -131,7 +132,7 @@ board.addEventListener('keydown', (e) => {
   if (step) { const by = e.shiftKey ? 20 : 4; spot = { x: reach(spot.x + step[0] * by), y: reach(spot.y + step[1] * by) }; }
   if (shoot && mode === 'keys' && !e.repeat) { const s = sway(performance.now()); land(spot.x + s.x, spot.y + s.y); return; }
   if (mode !== 'keys') { mode = 'keys'; take(KEYS); loop(); }
-  if (easy && step) say(`${hit(spot.x, spot.y).name}. Leertaste wirft.`);
+  if (easy && (step || !e.repeat)) say(`${hit(cent(spot.x), cent(spot.y)).name}. Leertaste wirft.`);
 });
 board.addEventListener('blur', () => { if (mode === 'keys') mode = null; });
 
@@ -197,12 +198,12 @@ function look(now) {
   shapes = result.landmarks;
   const event = thrower.frame(now, shapes.map((h, i) => ({ ...measure(h, result.worldLandmarks[i], aspect), side: result.handedness[i][0].categoryName })), aspect);
   sketch(aspect);
-  if (over()) return;
+  if (over() || press) return; // Solange Maus oder Finger zielen, hat die Hand Pause.
   if (event?.type === 'take') { if (mode === 'keys') mode = null; take('Ziele und halte kurz still.'); }
   else if (event?.type === 'throw') land(event.x, event.y);
   else if (event?.type === 'early') say('Losgelassen, bevor das Ziel stand. Der Pfeil ist wieder da.');
   else if (event?.type === 'lost') say('Hand aus dem Bild. Der Pfeil ist wieder da.');
-  else if (thrower.held) say(thrower.aim.ready(now) ? 'Ziel steht. Wirf und öffne die Finger.' : 'Ziele und halte kurz still.');
+  else if (thrower.held) say(thrower.aim.ready(thrower.held.t) ? 'Ziel steht. Wirf und öffne die Finger.' : 'Ziele und halte kurz still.');
 }
 
 // Handskelett und Zielfeld über dem Kamerabild. Das Bild ist per CSS gespiegelt, die Zeichnung ebenso.
@@ -224,7 +225,7 @@ function sketch(aspect) {
 // Easy Mode: Feld, Pfeil und Punkte an der Stelle, auf die der Wurf gerade ginge.
 let lit = null;
 function preview(p, sure) {
-  const h = p && hit(p.x, p.y), field = h ? board.querySelector(`[data-field="${h.short}"]`) : null;
+  const h = p && hit(cent(p.x), cent(p.y)), field = h ? board.querySelector(`[data-field="${h.short}"]`) : null;
   if (field !== lit) { lit?.classList.remove('lit'); field?.classList.add('lit'); lit = field; }
   $('ghost').innerHTML = p ? dartSvg(p.x, p.y, play(game, throws, true).turn.length) : '';
   $('ghost').classList.toggle('sure', Boolean(sure));
@@ -234,20 +235,20 @@ function preview(p, sure) {
 
 const place = (id, p) => { $(id).setAttribute('visibility', p ? 'visible' : 'hidden'); if (p) $(id).setAttribute('transform', `translate(${p.x.toFixed(1)} ${p.y.toFixed(1)})`); };
 
-let running = 0;
+let running = 0, gold = null;
 function loop() { running ||= requestAnimationFrame(draw); }
 function draw() {
   running = 0;
   const now = performance.now();
   if (tracker && stream) look(now);
-  let live = null, gold = null;
-  if (mode) {
+  let live = null; gold = null;
+  if (mode && !over()) {
     press?.aim.move(now, spot.x, spot.y);
     const s = sway(now); live = { x: spot.x + s.x, y: spot.y + s.y };
     if (press?.aim.ready(now)) { gold = live; live = null; say('Ruhig. Lass los, um zu werfen.'); }
     else if (press) say('Halte kurz still.');
   } else if (thrower?.held && !over()) {
-    live = thrower.aim; gold = live.ready(now);
+    live = thrower.aim; gold = live.ready(thrower.held.t); // Ist die Hand kurz weg, bleibt ihr Ziel stehen.
     if (gold && Math.hypot(gold.x - live.x, gold.y - live.y) < 12) live = null;
   }
   place('cross', live); place('mark', gold);
@@ -265,20 +266,25 @@ function paint(choice) {
 }
 $('walls').addEventListener('change', (e) => { paint(e.target.value); save(); });
 $('own').addEventListener('click', () => $('file').click());
+let picked = 0;
 $('file').addEventListener('change', async () => {
   const file = $('file').files[0];
   $('file').value = '';
   if (!file) return;
+  const mine = ++picked;
   let data;
   try {
-    const picture = await createImageBitmap(file), scale = Math.min(1, 1920 / Math.max(picture.width, picture.height));
+    const picture = await createImageBitmap(file);
+    if (mine !== picked) return; // Inzwischen ist ein anderes Bild gewählt.
+    const scale = Math.min(1, 1920 / Math.max(picture.width, picture.height));
     const sheet = Object.assign(document.createElement('canvas'), { width: Math.ceil(picture.width * scale), height: Math.ceil(picture.height * scale) }), brush = sheet.getContext('2d');
     brush.fillStyle = '#22262e'; brush.fillRect(0, 0, sheet.width, sheet.height);
     brush.drawImage(picture, 0, 0, sheet.width, sheet.height);
-    data = sheet.toDataURL('image/jpeg', 0.82);
-  } catch { return say('Dieses Bild kann der Browser nicht öffnen. JPEG, PNG und WebP gehen.'); }
+    // Längere Bilder nehmen Chromium und Firefox in einer CSS-Variable nicht an.
+    for (let q = 0.82; (data = sheet.toDataURL('image/jpeg', q)).length > 2e6; q -= 0.1);
+  } catch { return mine === picked && say('Dieses Bild kann der Browser nicht öffnen. JPEG, PNG und WebP gehen.'); }
   hang(data); paint('eigen'); save();
-  try { localStorage.removeItem(PICTURE); localStorage.setItem(PICTURE, data); say('Dein Bild hängt.'); } catch { say('Dein Bild hängt. Zum Merken ist es zu groß, nach dem Neuladen ist es weg.'); }
+  try { localStorage.removeItem(PICTURE); localStorage.setItem(PICTURE, data); say('Dein Bild hängt.'); } catch { say('Dein Bild hängt, lässt sich hier aber nicht merken. Nach dem Neuladen ist es weg.'); }
 });
 {
   let mine = null;

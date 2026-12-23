@@ -1,7 +1,7 @@
 Third-party notices for the hand tracking embedded in Luftpfeil
 
 ======================================================================
-MediaPipe, the Hand Landmarker model, TensorFlow Lite, ML Drift, Abseil, ruy, gemmlowp, FlatBuffers, OpenCV
+MediaPipe, the Hand Landmarker model, TensorFlow Lite, ML Drift, Abseil, ruy, gemmlowp, FlatBuffers, SentencePiece, OpenCV
 ======================================================================
 
 Apache License, Version 2.0. The full text is at the end of this document.

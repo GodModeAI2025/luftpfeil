@@ -7,11 +7,12 @@
 [data-wall=holz] { --wall: #3a2415; --deep: #35200f; --image: radial-gradient(circle at 40% 45%, #0000 40%, #0009), var(--holz); --light: #ffdca038; }
 [data-wall=neon] { --wall: #1d2032; --deep: #211447; --image: var(--neon); --light: #ff3d9c55; --copper: #46d3ff; }
 [data-wall=eigen] { --wall: #22262e; --deep: #1d222b; --image: var(--eigen); --light: #0000; }
-:root { background: var(--wall); }
+/* Das Fenster rollt, der Inhalt schneidet ab: Sonst macht der Lichtschein der Scheibe die Seite breiter und länger. */
+:root { background: var(--wall); overflow: auto; }
 body::before { content: ""; position: fixed; inset: 0; z-index: -1; background: var(--image, none) center / cover; }
 [data-wall]:not([data-wall=himbeere]) { & #board::before { content: ""; position: absolute; inset: -34%; z-index: -1; border-radius: 50%; background: radial-gradient(circle closest-side at 50% 52%, #000d 58%, #0000 69%), radial-gradient(closest-side, var(--light) 55%, #0000); pointer-events: none; }
   & h1, & #play { background: color-mix(in srgb, var(--deep) 90%, #0000); border-radius: .5rem; padding: .7rem .9rem; } }
-body { overflow-wrap: anywhere; margin: 0; min-height: 100dvh; overflow-x: clip; color: #fff; font: 1rem/1.45 "Avenir Next", "Segoe UI", system-ui, sans-serif; }
+body { overflow-wrap: anywhere; margin: 0; min-height: 100dvh; overflow: clip; color: #fff; font: 1rem/1.45 "Avenir Next", "Segoe UI", system-ui, sans-serif; }
 main { display: grid; grid-template: auto auto auto 1fr / minmax(0, 1fr) 21rem; gap: .9rem 2rem; max-width: 100rem; margin: auto; padding: 1.2rem max(1.4rem, env(safe-area-inset-right)) 1.2rem max(1.4rem, env(safe-area-inset-left)); }
 h1 { margin: 0; font-size: 1.7rem; font-weight: 900; letter-spacing: -.02em; line-height: 1.1; }
 main > :not(#board) { grid-column: 2; position: relative; z-index: 1; }
@@ -58,6 +59,7 @@ summary { cursor: pointer; font-weight: 700; padding: .65rem 0; } #more p { marg
 #walls { border: 0; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(2, 1fr); gap: .6rem; }
 #walls label { position: relative; display: grid; gap: .25rem; font-weight: 700; cursor: pointer; } #walls input { position: absolute; opacity: 0; inset: 0; width: 100%; height: 100%; margin: 0; cursor: pointer; }
 .sample { display: grid; place-content: center; height: 4.6rem; border: 3px solid #ffffff70; border-radius: .4rem; background: #a80f57 center / cover; } #walls input:checked + .sample { border-color: var(--gold); box-shadow: 0 0 0 2px var(--gold); } #walls input:focus-visible + .sample { outline: 3px solid #fff; outline-offset: 3px; }
+@media (forced-colors: active) { #walls input:checked + .sample { border: 6px solid Highlight; } }
 .sample.kneipe { background-image: var(--kneipe); } .sample.holz { background-image: var(--holz); } .sample.neon { background-image: var(--neon); }
 #walls label:last-of-type { grid-column: 1 / -1; } .sample.eigen { background: #22262e var(--eigen, none) center / cover; } #own { width: 100%; margin-top: .6rem; }
 .grid { display: grid; grid-template-columns: 1fr auto; gap: .5rem .9rem; align-items: center; } .note { font-size: .9rem; }

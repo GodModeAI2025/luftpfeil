@@ -7,7 +7,7 @@
 
 Beides stammt von „The MediaPipe Authors“ und steckt in `index.html`: WebAssembly-Teil und Modell unverändert, das JavaScript beim Bau mit esbuild zusammengefasst und verkleinert.
 
-Im WebAssembly-Teil stecken weitere Bibliotheken, die das npm-Paket nicht auflistet. Erkennbar an ihren Spuren in der Datei sind TensorFlow Lite, ML Drift, Abseil, ruy, gemmlowp, FlatBuffers, OpenCV, Protocol Buffers, XNNPACK, Eigen und die Emscripten-Laufzeit. Deren Hinweise und die ihrer üblichen Unterbauten stehen in `modell/HINWEISE.txt`, der Apache-Text in `modell/LICENSE-2.0.txt`. Beides ist auch in der App unter „Datenschutz und Lizenzen“ zu lesen.
+Im WebAssembly-Teil stecken weitere Bibliotheken, die das npm-Paket nicht auflistet. Erkennbar an ihren Spuren in der Datei sind TensorFlow Lite, ML Drift, Abseil, ruy, gemmlowp, FlatBuffers, SentencePiece, OpenCV, Protocol Buffers, XNNPACK, Eigen und die Emscripten-Laufzeit. Deren Hinweise und die ihrer üblichen Unterbauten stehen in `modell/HINWEISE.txt`, der Apache-Text in `modell/LICENSE-2.0.txt`. Beides ist auch in der App unter „Datenschutz und Lizenzen“ zu lesen.
 
 SHA-256 des Modells: `fbc2a30080c3c557093b5ddfc334698132eb341044ccee322ccf8bcf3607cde1`. Der Bau bricht bei einer anderen Datei ab.
 

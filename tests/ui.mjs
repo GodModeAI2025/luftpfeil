@@ -1,9 +1,10 @@
-// Prüft index.html als Datei in Chromium, Firefox und WebKit. Auswahl: BROWSERS=chromium,webkit. Bilder: SHOTS=ordner.
+// Prüft index.html als Datei in Chromium, Firefox und WebKit. Auswahl: BROWSERS=chromium,webkit und STEPS=Kamera. Bilder: SHOTS=ordner.
 // Statt einer Kamera laufen Handfotos aus den offiziellen MediaPipe-Testdaten durch die echte Handerkennung.
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import * as playwright from 'playwright';
+import { hit } from '../src/rules.js';
 
 const root = new URL('..', import.meta.url), page0 = new URL('index.html', root).href, axe = readFileSync(new URL('node_modules/axe-core/axe.min.js', root), 'utf8');
 const PHOTOS = { zu: ['fist.jpg', '43fa1cabf3f90d574accc9a56986e2ee48638ce59fc65af1846487f73bb2ef24', 0.48, 0.45], offen: ['victory.jpg', '84cb8853e3df614e0cb5c93a25e3e2f38ea5e4f92fd428ee7d867ed3479d5764', 0.47, 0.61] };
@@ -55,7 +56,7 @@ async function check(name) {
     await page.goto(page0);
     return page;
   };
-  const step = async (title, run) => { await run(); done.push(title); };
+  const step = async (title, run) => { if (!new RegExp(process.env.STEPS ?? '').test(title)) return; await run(); done.push(title); };
   // Der Lichtschein der Scheibe darf über den Rand, sonst nichts.
   const fits = () => document.documentElement.scrollWidth <= innerWidth && [...document.querySelectorAll('main > :not(#board), main > :not(#board) *')].every((e) => e.closest('pre') || e.getBoundingClientRect().right <= innerWidth + 0.5);
   const status = (page) => page.locator('#status').textContent();
@@ -93,7 +94,7 @@ async function check(name) {
     assert.match(await page.evaluate(() => document.getElementById(document.getElementById('board').getAttribute('aria-describedby')).textContent), /Leertaste/); assert.equal(await page.locator('details #keys').count(), 0);
     await page.focus('#board'); await page.keyboard.press('Shift+ArrowRight'); await page.keyboard.press('Shift+ArrowRight');
     for (let i = 0; i < 3; i++) await page.keyboard.press('Space');
-    assert.deepEqual(await boxes(page), ['6', '6', '6']); await page.keyboard.press('Space');
+    assert.deepEqual(await boxes(page), ['6', '6', '6']); await page.keyboard.press('Space'); assert.match(await status(page), /^Spieler 2, Pfeil 1: 6\. Rest 95/, 'sagt, wer geworfen hat');
     assert.match(await page.locator('#score').textContent(), /^Spieler 295/); assert.match(await page.locator('.others').textContent(), /Spieler 183/);
     await page.click('#fresh'); await page.reload(); await page.click('#undo'); assert.match(await status(page), /Altes Spiel/); assert.match(await page.locator('#score').textContent(), /^Spieler 295/, 'auch nach dem Neuladen');
     await page.context().close();
@@ -111,8 +112,30 @@ async function check(name) {
     }
     await page.focus('#board'); await page.keyboard.press('ArrowUp'); assert.match(await status(page), /Leertaste wirft/); await page.waitForTimeout(80); assert.notEqual(await lit(), '');
     await page.keyboard.press('Space'); await page.waitForTimeout(80); assert.match(await status(page), /Rest/, 'Ergebnis bleibt stehen');
+    // Es landet, was zu sehen war: beim Rollen mit gedrückter Taste, beim Loslassen in Bewegung und genau auf einer Feldgrenze.
+    await page.evaluate(() => addEventListener('pointerdown', (e) => { window.zeiger = e.pointerId; }, true));
+    const throwsOf = () => page.evaluate(() => JSON.parse(localStorage.luftpfeil).throws), gap = async (t) => { const [x, y] = (await throwsOf()).at(-1); return Math.hypot(x - t[0], y - t[1]); };
+    const ghost = () => page.evaluate(() => document.querySelector('#ghost > g').getAttribute('transform').match(/-?[\d.]+/g).slice(0, 2).map(Number));
+    await page.setViewportSize({ width: 700, height: 700 }); await page.evaluate(() => scrollTo(0, 0)); await page.mouse.move(...await spotOf(page, 0, -60)); await page.mouse.down(); await page.waitForTimeout(480);
+    let t = await ghost(); await page.mouse.wheel(0, 120); await page.waitForTimeout(150); assert.ok(await page.evaluate(() => scrollY) > 0, 'gerollt'); await page.mouse.up(); assert.ok(await gap(t) < 1, 'Rollen mit gedrückter Taste');
+    await page.setViewportSize({ width: 1280, height: 800 }); await page.evaluate(() => scrollTo(0, 0)); await page.mouse.move(...await spotOf(page, 0, -103)); await page.mouse.down(); await page.waitForTimeout(480);
+    await page.evaluate(() => { const b = document.getElementById('board'), r = b.getBoundingClientRect(); for (const type of ['pointermove', 'pointerup']) b.dispatchEvent(new PointerEvent(type, { pointerId: window.zeiger, clientX: r.left + 20, clientY: r.top + r.height / 2 })); });
+    await page.mouse.up(); assert.ok(await gap([0, -103]) < 1.5, 'Loslassen in Bewegung');
+    const box = await page.locator('#board').boundingBox(), cent = (v) => Math.round(v * 100) / 100, edge = [];
+    for (let y = Math.ceil(box.y); y < box.y + box.height && !edge.length; y++) for (let x = Math.ceil(box.x); x < box.x + box.width; x++) {
+      const px = (x - box.x - box.width / 2) * 480 / box.width, py = (y - box.y - box.height / 2) * 480 / box.width;
+      if (Math.max(Math.abs(px), Math.abs(py)) < 205 && hit(px, py).short !== hit(cent(px), cent(py)).short) { edge.push(x, y); break; }
+    }
+    assert.equal(edge.length, 2, 'Feldgrenze gefunden'); await page.mouse.move(...edge); await page.mouse.down(); await page.waitForTimeout(480); const shown = await lit(); await page.mouse.up(); await page.waitForTimeout(60);
+    assert.equal(shown, hit(...(await throwsOf()).at(-1)).short.replace('Daneben', ''), 'Feldgrenze');
     await page.uncheck('#easy'); await page.mouse.move(...await spotOf(page, 0, -103)); await page.mouse.down(); await page.waitForTimeout(100); assert.equal(await lit(), ''); await page.mouse.up();
     await page.reload(); assert.equal(await page.isChecked('#easy'), false); assert.equal(await page.isEnabled('#spread'), true); await page.context().close();
+  });
+  await step('Sieg mit Tasten räumt die Vorschau weg', async () => {
+    const page = await open({ store: { game: { start: 101 }, throws: [[0, -103], [11, 0], [123.6, 40.2]] } }); await page.waitForTimeout(2600);
+    await page.focus('#board'); await page.keyboard.press('Space'); assert.match(await status(page), /^Bull\. Leertaste wirft/, 'erste Taste nennt das Ziel');
+    await page.keyboard.press('Shift+ArrowRight'); await page.keyboard.press('Shift+ArrowRight'); await page.waitForTimeout(80); await page.keyboard.press('Space'); assert.match(await status(page), /gewinnt/); await page.waitForTimeout(100);
+    assert.deepEqual(await page.evaluate(() => [document.querySelectorAll('.lit, #ghost > g').length, document.getElementById('tip').textContent, ...['cross', 'mark'].map((i) => document.getElementById(i).getAttribute('visibility'))]), [0, '', 'hidden', 'hidden']); await page.context().close();
   });
   await step('Sieg und danach keine Würfe mehr', async () => {
     const page = await open({ store: { spread: 0, game: { start: 101, players: 1, out: true }, throws: [[0, -103], [0, 200], [0, 200], [20, -130]] } });
@@ -167,6 +190,17 @@ async function check(name) {
     await page.click('#fresh'); await page.mouse.move(...await spotOf(page, 0, 0)); await page.mouse.down(); await page.evaluate(() => document.getElementById('undo').click());
     await page.waitForTimeout(480); await page.mouse.up(); assert.equal(await page.evaluate(() => JSON.parse(localStorage.luftpfeil).throws.length), 4, 'kein Wurf im gewonnenen Spiel'); await page.context().close();
   });
+  await step('Hand und Maus zugleich, Hand kurz aus dem Bild', async () => {
+    const page = await open(), scene = (s) => page.evaluate((v) => { window.szene = v; }, s), lit = () => page.evaluate(() => document.querySelector('.lit')?.dataset.field), count = () => page.evaluate(() => (JSON.parse(localStorage.luftpfeil).throws ?? []).length);
+    const talk = () => page.evaluate(() => new Promise((r) => { let n = 0; const o = new MutationObserver((l) => { n += l.length; }); o.observe(document.getElementById('status'), { childList: true, characterData: true, subtree: true }); setTimeout(() => { o.disconnect(); r(n); }, 700); }));
+    await scene({ foto: 'offen', x: -60, y: 40 }); await page.click('#camera'); await says(page, 'So nimmst du einen Pfeil', 20000); await page.waitForTimeout(400);
+    await scene({ foto: 'zu', x: -60, y: 40 }); await says(page, 'Ziel steht', 8000); await page.waitForTimeout(300); const field = await lit();
+    await page.mouse.move(...await spotOf(page, 0, -103)); await page.mouse.down(); assert.ok(await talk() < 3, 'Meldung flattert'); assert.equal(await lit(), field, 'Maus stört die Hand nicht');
+    await scene({ foto: 'offen', x: -60, y: 40 }); await page.waitForFunction(() => document.querySelectorAll('#darts > g').length === 1, null, { timeout: 8000 }); await page.mouse.up(); assert.equal(await count(), 1); assert.equal((await boxes(page))[0], field);
+    await page.waitForTimeout(400); await page.mouse.down(); await says(page, 'Ruhig'); await scene({ foto: 'zu', x: -60, y: 40 }); await page.waitForTimeout(600); assert.ok(await talk() < 3, 'Hand redet nicht dazwischen'); assert.equal(await lit(), 'T20'); await page.mouse.up(); assert.equal((await boxes(page))[1], 'T20');
+    await says(page, 'Ziel steht', 8000); await scene(null); await page.waitForTimeout(720); assert.equal(await page.evaluate(() => document.getElementById('ghost').classList.contains('sure')), true, 'Ziel bleibt stehen'); assert.match(await status(page), /Ziel steht/);
+    await scene({ foto: 'offen', x: -60, y: 60 }); await page.waitForFunction(() => document.querySelectorAll('#darts > g').length === 3, null, { timeout: 8000 }); assert.equal((await boxes(page))[2], field); await page.context().close();
+  });
   await step('Standbild, Kamerabild außer Sicht, Grafik entzogen', async () => {
     let page = await open(); await page.evaluate(() => { const get = HTMLCanvasElement.prototype.getContext; HTMLCanvasElement.prototype.getContext = function (type, o) { const c = get.call(this, type, o); if (/webgl/.test(type)) window.grafik = c; return c; }; window.szene = { foto: 'offen', x: 0, y: 0 }; });
     await page.click('#camera'); await says(page, 'So nimmst du einen Pfeil', 20000); await page.waitForTimeout(400);
@@ -207,6 +241,15 @@ async function check(name) {
       await page.context().close();
     }
   });
+  await step('Mit Wand: kein Rollen zur Seite oder ins Leere', async () => {
+    for (const [width, height] of [[390, 844], [820, 1180], [1280, 800], [3440, 1440]]) {
+      const page = await open({ viewport: { width, height }, store: { wall: 'kneipe' } });
+      await page.evaluate(() => scrollTo(500, 5000)); const [x, y] = await page.evaluate(() => [scrollX, scrollY]); assert.equal(x, 0, `${width} seitlich`);
+      if (width > height) assert.equal(y, 0, `${width} ins Leere`);
+      await page.evaluate(() => { for (const d of document.querySelectorAll('details')) d.open = true; }); await page.evaluate(() => scrollTo(0, 5000));
+      assert.ok(await page.evaluate(() => document.querySelector('main').getBoundingClientRect().bottom <= innerHeight + 1), `${width}: Ende erreichbar`); await page.context().close();
+    }
+  });
   await step('Wände wechseln, eigenes Bild, Merken', async () => {
     const page = await open(), image = () => page.evaluate(() => getComputedStyle(document.body, '::before').backgroundImage), choice = () => page.evaluate(() => document.documentElement.dataset.wall);
     assert.equal(await choice(), 'himbeere'); assert.equal(await image(), 'none'); await page.click('summary:has-text("Wand aussuchen")');
@@ -225,9 +268,19 @@ async function check(name) {
     await page.reload(); assert.equal(await choice(), 'eigen'); const own = (await image()).match(/url\("(data:image\/jpeg[^"]+)"\)/)[1];
     assert.deepEqual(await page.evaluate(async (u) => { const i = new Image(); i.src = u; await i.decode(); return [i.naturalWidth, i.naturalHeight]; }, own), [1920, 960], 'verkleinert');
     await accessible(page); await mouse(page, 0, 0); assert.equal((await boxes(page))[0], 'Bull');
+    // Ein Bild voller Rauschen lässt sich kaum verkleinern und muss trotzdem hängen, und das zuletzt gewählte gewinnt.
+    await page.evaluate(async () => {
+      const file = (w, noisy) => new Promise((r) => { const c = Object.assign(document.createElement('canvas'), { width: w, height: w }), p = c.getContext('2d'), d = p.createImageData(w, w); for (let i = 0; i < d.data.length; i++) d.data[i] = i % 4 === 3 ? 255 : noisy ? Math.random() * 255 : 200; p.putImageData(d, 0, 0); c.toBlob((b) => r(new File([b], 'x.png')), 'image/png'); });
+      window.dateien = [await file(1920, true), await file(40, false)]; const slow = window.createImageBitmap; window.createImageBitmap = async (f) => { const b = await slow(f); if (f.size > 1e6 && window.bremse) await new Promise((r) => setTimeout(r, 400)); return b; };
+      window.waehle = (f) => { const t = new DataTransfer(), i = document.getElementById('file'); t.items.add(f); i.files = t.files; i.dispatchEvent(new Event('change')); };
+    });
+    const length = () => page.evaluate(() => localStorage['luftpfeil-wand'].length), before = await length();
+    await page.evaluate(() => window.waehle(window.dateien[0])); await page.waitForFunction((n) => localStorage['luftpfeil-wand'].length !== n, before, { timeout: 15000 });
+    assert.ok(await length() > 3e5); assert.match(await image(), /^url\("data:image\/jpeg/, 'Rauschbild hängt');
+    await page.evaluate(() => { window.bremse = true; window.waehle(window.dateien[0]); window.waehle(window.dateien[1]); }); await page.waitForTimeout(1500); assert.ok(await length() < 5000, 'zuletzt gewähltes Bild');
     await page.evaluate(() => { localStorage['luftpfeil-wand'] = 'data:image/jpeg;base64,x"); color: red'; }); await page.reload(); assert.equal(await choice(), 'himbeere', 'verbogenes Bild');
     await page.evaluate(() => { const set = Storage.prototype.setItem; Storage.prototype.setItem = function (k, v) { if (k === 'luftpfeil-wand') throw new DOMException('', 'QuotaExceededError'); return set.call(this, k, v); }; });
-    await page.setInputFiles('#file', { name: 'wand.png', mimeType: 'image/png', buffer: photo }); await says(page, 'Zum Merken ist es zu groß'); await page.reload(); assert.equal(await choice(), 'himbeere');
+    await page.setInputFiles('#file', { name: 'wand.png', mimeType: 'image/png', buffer: photo }); await says(page, 'lässt sich hier aber nicht merken'); await page.reload(); assert.equal(await choice(), 'himbeere');
     assert.deepEqual((await page.evaluate(() => window.verstoss)), []); await page.context().close();
   });
   await step('verbogener Speicher', async () => {
