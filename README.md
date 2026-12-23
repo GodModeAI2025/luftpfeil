@@ -8,7 +8,7 @@ Darts mit der bloßen Hand. Die Webcam sieht deiner Hand zu: Finger zusammen, zi
 
 ## Spielen
 
-Die Seite oben öffnen oder `index.html` herunterladen und doppelklicken. Dann „Kamera an“ drücken und die Kamera im Browser freigeben. Die Datei enthält alles, auch die Handerkennung, und ist deshalb gut 12 MB groß. Du kannst sie einzeln weitergeben. Einmal geladen, braucht sie kein Internet.
+Die Seite oben öffnen oder `index.html` herunterladen und doppelklicken. Dann „Kamera an“ drücken und die Kamera im Browser freigeben. Die Datei enthält alles, auch die Handerkennung, und ist deshalb knapp 13 MB groß. Du kannst sie einzeln weitergeben. Einmal geladen, braucht sie kein Internet.
 
 1. Zeig der Kamera deine offene Hand.
 2. Führe Daumen und Zeigefinger zusammen. Du hältst einen Pfeil, das Fadenkreuz folgt deiner Hand.
@@ -20,6 +20,8 @@ Im **Easy Mode** siehst du beim Zielen schon, was passiert: Das Feld leuchtet au
 Ohne Kamera geht es auch: auf die Scheibe drücken, stillhalten, loslassen. Oder mit Pfeiltasten und Leertaste.
 
 Gespielt wird 101, 301 oder 501 mit einer bis vier Personen, auf Wunsch mit Doppel am Ende. „Pfeil zurück“ nimmt einen Wurf nach dem anderen zurück, auch über Aufnahmen hinweg.
+
+Die Wand hinter der Scheibe lässt sich wechseln: Himbeere, Kneipe mit Backstein, Holzdielen, Beton mit Neonröhren oder ein eigenes Bild. Dein Bild wird verkleinert und nur in deinem Browser gemerkt.
 
 ### Wenn es hakt
 
@@ -49,6 +51,7 @@ npm run test:ui    # Chromium, Firefox, WebKit mit nachgestellter Kamera
 | `src/hand.js` | Kamera und Handerkennung |
 | `src/board.js` | Scheibe und Pfeile als SVG |
 | `src/app.js` | Oberfläche |
+| `wand/` | die drei Wände, gemalt von `scripts/waende.mjs` |
 
 ### Warum MediaPipe 0.10.35 und nicht neuer
 

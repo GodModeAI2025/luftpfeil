@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="de">
+<html lang="de" data-wall="himbeere">
 <head>
 <meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="{{CSP}}">
@@ -27,6 +27,18 @@
     </div>
   </section>
   <section id="more">
+    <details>
+      <summary>Wand aussuchen</summary>
+      <fieldset id="walls" aria-label="Wand hinter der Scheibe">
+        <label><input type="radio" name="wall" value="himbeere"><span class="sample"></span>Himbeere</label>
+        <label><input type="radio" name="wall" value="kneipe"><span class="sample kneipe"></span>Kneipe</label>
+        <label><input type="radio" name="wall" value="holz"><span class="sample holz"></span>Holz</label>
+        <label><input type="radio" name="wall" value="neon"><span class="sample neon"></span>Neon</label>
+        <label id="mine" hidden><input type="radio" name="wall" value="eigen"><span class="sample eigen"></span>Eigenes Bild</label>
+      </fieldset>
+      <button id="own" type="button">Eigenes Bild wählen</button>
+      <input id="file" type="file" accept="image/*" hidden>
+    </details>
     <details>
       <summary>Spiel und Wurf einstellen</summary>
       <div class="grid">
@@ -57,7 +69,7 @@
     </details>
     <details>
       <summary>Datenschutz und Lizenzen</summary>
-      <p>Das Kamerabild wird nur auf diesem Gerät ausgewertet, weder gespeichert noch verschickt. Nach dem Laden ruft die Seite nichts mehr aus dem Netz ab. Ihre eigene Sicherheitsregel sperrt solche Abrufe. Wechselst du den Tab, geht die Kamera aus. Spielstand und Einstellungen bleiben in diesem Browser.</p>
+      <p>Das Kamerabild wird nur auf diesem Gerät ausgewertet, weder gespeichert noch verschickt. Nach dem Laden ruft die Seite nichts mehr aus dem Netz ab. Ihre eigene Sicherheitsregel sperrt solche Abrufe. Wechselst du den Tab, geht die Kamera aus. Spielstand, Einstellungen und ein eigenes Wandbild bleiben in diesem Browser.</p>
       <p>Handerkennung: MediaPipe Tasks Vision 0.10.35 und das Modell Hand Landmarker (float16), Copyright The MediaPipe Authors, Apache-Lizenz 2.0. WebAssembly-Teil und Modell sind unverändert, das JavaScript wurde beim Bau zusammengefasst und verkleinert.</p>
       <details><summary>Lizenztexte aller Bestandteile</summary><pre tabindex="0" role="region" aria-label="Lizenztexte" lang="en">{{LICENSE}}</pre></details>
     </details>

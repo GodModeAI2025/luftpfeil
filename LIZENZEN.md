@@ -13,4 +13,4 @@ SHA-256 des Modells: `fbc2a30080c3c557093b5ddfc334698132eb341044ccee322ccf8bcf36
 
 Nur für die Prüfung lädt `tests/ui.mjs` zwei Handfotos aus den MediaPipe-Testdaten nach `tests/bilder/`. Sie gehören nicht zum Projekt und werden nicht mitgegeben.
 
-Die Spielidee stammt aus einem kurzen Video auf TikTok. Code, Zeichnung und Texte sind neu geschrieben.
+Die Spielidee stammt aus einem kurzen Video auf TikTok. Code, Zeichnung, Wände und Texte sind neu, die Wände rechnet `scripts/waende.mjs` aus.

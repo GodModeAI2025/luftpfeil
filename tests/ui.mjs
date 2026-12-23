@@ -164,8 +164,31 @@ async function check(name) {
       await page.context().close();
     }
   });
+  await step('Wände wechseln, eigenes Bild, Merken', async () => {
+    const page = await open(), image = () => page.evaluate(() => getComputedStyle(document.body, '::before').backgroundImage), choice = () => page.evaluate(() => document.documentElement.dataset.wall);
+    assert.equal(await choice(), 'himbeere'); assert.equal(await image(), 'none'); await page.click('summary:has-text("Wand aussuchen")');
+    const seen = new Set();
+    for (const wall of ['Kneipe', 'Holz', 'Neon']) {
+      await page.locator('#walls label', { hasText: wall }).click(); assert.equal(await choice(), wall.toLowerCase());
+      const url = (await image()).match(/url\("(data:image\/webp[^"]+)"\)/)[1]; seen.add(url);
+      assert.deepEqual(await page.evaluate(async (u) => { const i = new Image(); i.src = u; await i.decode(); return [i.naturalWidth, i.naturalHeight]; }, url), [2048, 1280]);
+      await accessible(page); await shot(page, 'wand-' + wall.toLowerCase());
+    }
+    assert.equal(seen.size, 3); await page.focus('[value=neon]'); await page.keyboard.press('ArrowLeft'); assert.equal(await choice(), 'holz', 'mit Pfeiltasten');
+    await page.reload(); assert.equal(await choice(), 'holz'); await page.click('summary:has-text("Wand aussuchen")'); assert.equal(await page.locator('#mine').isVisible(), false);
+    await page.setInputFiles('#file', { name: 'kaputt.png', mimeType: 'image/png', buffer: Buffer.from('kein Bild') }); await says(page, 'nicht öffnen'); assert.equal(await choice(), 'holz');
+    const photo = Buffer.from(await page.evaluate(() => { const c = Object.assign(document.createElement('canvas'), { width: 3000, height: 1500 }), p = c.getContext('2d'); p.fillStyle = '#fff'; p.fillRect(0, 0, 3000, 1500); return c.toDataURL('image/png').split(',')[1]; }), 'base64');
+    await page.setInputFiles('#file', { name: 'wand.png', mimeType: 'image/png', buffer: photo }); await says(page, 'Dein Bild hängt.'); assert.equal(await choice(), 'eigen');
+    await page.reload(); assert.equal(await choice(), 'eigen'); const own = (await image()).match(/url\("(data:image\/jpeg[^"]+)"\)/)[1];
+    assert.deepEqual(await page.evaluate(async (u) => { const i = new Image(); i.src = u; await i.decode(); return [i.naturalWidth, i.naturalHeight]; }, own), [1920, 960], 'verkleinert');
+    await accessible(page); await mouse(page, 0, 0); assert.equal((await boxes(page))[0], 'Bull');
+    await page.evaluate(() => { localStorage['luftpfeil-wand'] = 'data:image/jpeg;base64,x"); color: red'; }); await page.reload(); assert.equal(await choice(), 'himbeere', 'verbogenes Bild');
+    await page.evaluate(() => { const set = Storage.prototype.setItem; Storage.prototype.setItem = function (k, v) { if (k === 'luftpfeil-wand') throw new DOMException('', 'QuotaExceededError'); return set.call(this, k, v); }; });
+    await page.setInputFiles('#file', { name: 'wand.png', mimeType: 'image/png', buffer: photo }); await says(page, 'Zum Merken ist es zu groß'); await page.reload(); assert.equal(await choice(), 'himbeere');
+    assert.deepEqual((await page.evaluate(() => window.verstoss)), []); await page.context().close();
+  });
   await step('verbogener Speicher', async () => {
-    const page = await open({ store: { game: { start: 7, players: 99 }, throws: [['x', 1]], spread: 'viel', gain: 1e9, grip: null } });
+    const page = await open({ store: { game: { start: 7, players: 99 }, throws: [['x', 1]], spread: 'viel', gain: 1e9, grip: null, wall: 'x"]' } });
     assert.equal(await page.locator('.now').textContent(), '301'); await page.context().close();
   });
   assert.deepEqual(outside, [], 'Netzabrufe'); assert.deepEqual(errors, [], 'Fehler in der Seite');
