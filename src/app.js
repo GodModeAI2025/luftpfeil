@@ -135,7 +135,7 @@ board.addEventListener('keydown', (e) => {
 board.addEventListener('blur', () => { if (mode === 'keys') mode = null; });
 
 // Kamera
-let thrower = null, stream = null, tracker = null, attempt = 0, wanted = false, seenAt = -1, shapes = [];
+let thrower = null, stream = null, tracker = null, attempt = 0, wanted = false, image = true, worked = false, shapes = [];
 const idle = () => (over() ? 'Das Spiel ist aus. „Neues Spiel“ beginnt von vorn.' : stream ? PINCH : 'Schalte die Kamera an oder drücke auf die Scheibe, halte still und lass los.');
 const WHY = {
   NotAllowedError: 'Die Kamera ist für diese Seite nicht freigegeben. Erlaube sie im Browser oder wirf mit Maus, Finger oder Tastatur.',
@@ -145,6 +145,11 @@ const WHY = {
 };
 
 const AWAY = 'Die Kamera ging aus, weil du den Tab gewechselt hast.';
+const DEAD = 'Die Handerkennung ließ sich nicht starten. Mit Maus, Finger oder Tastatur geht es auch.', FELL = 'Die Handerkennung ist ausgefallen. Schalte die Kamera noch einmal an.';
+
+// Nur neue Kamerabilder zählen. Die Laufzeit des Videos geht auch weiter, wenn dasselbe Bild stehen bleibt.
+// shortcut: Browser ohne diese Meldung (Firefox bis 131) werten jedes Bild mehrfach aus, bei Bedarf dort Bilder vergleichen
+video.requestVideoFrameCallback?.(function fresh() { image = true; video.requestVideoFrameCallback(fresh); });
 
 async function on() {
   const mine = ++attempt;
@@ -160,13 +165,13 @@ async function on() {
     say('Die Handerkennung wird entpackt.');
     video.srcObject = got;
     got.getVideoTracks()[0].addEventListener('ended', () => { if (stream === got) off('Die Kamera wurde getrennt.'); });
-    const [found] = await Promise.all([load(), video.play()]);
+    const [found] = await Promise.all([load(() => { if (wanted) off(FELL); }), video.play()]);
     if (mine !== attempt) return;
-    tracker = found; thrower = new Thrower(); Object.assign(thrower, { gain, grip });
+    tracker = found; worked = false; thrower = new Thrower(); Object.assign(thrower, { gain, grip });
     $('view').hidden = false; $('camera').textContent = 'Kamera aus'; $('camera').classList.remove('main');
     say(idle()); loop();
   } catch (e) {
-    if (mine === attempt) off(WHY[e?.name] ?? 'Die Handerkennung ließ sich nicht starten. Mit Maus, Finger oder Tastatur geht es auch.');
+    if (mine === attempt) off(WHY[e?.name] ?? DEAD);
   } finally {
     if (stream !== got) got?.getTracks().forEach((t) => t.stop());
   }
@@ -174,7 +179,7 @@ async function on() {
 function off(message) {
   attempt++; wanted = false;
   stream?.getTracks().forEach((t) => t.stop());
-  stream = null; tracker = null; thrower = null; shapes = []; seenAt = -1; video.srcObject = null;
+  stream = null; tracker = null; thrower = null; shapes = []; video.srcObject = null;
   $('view').hidden = true; $('camera').textContent = 'Kamera an'; $('camera').classList.add('main');
   say(message ?? idle());
 }
@@ -182,13 +187,14 @@ $('camera').addEventListener('click', () => (wanted ? off() : on()));
 document.addEventListener('visibilitychange', () => { if (document.hidden && stream) off(AWAY); });
 
 function look(now) {
-  if (video.readyState < 2 || video.currentTime === seenAt) return;
-  seenAt = video.currentTime;
+  if (video.readyState < 2 || !image) return;
+  image = !video.requestVideoFrameCallback;
   const aspect = video.videoWidth / video.videoHeight;
   let result;
-  try { result = detect(tracker, video); } catch { forget(); return off('Die Handerkennung ist ausgefallen. Schalte die Kamera noch einmal an.'); }
+  try { result = detect(tracker, video); } catch { forget(); return off(worked ? FELL : DEAD); }
+  worked = true;
   shapes = result.landmarks;
-  const event = thrower.frame(now, shapes.map((h, i) => measure(h, result.worldLandmarks[i], aspect)), aspect);
+  const event = thrower.frame(now, shapes.map((h, i) => ({ ...measure(h, result.worldLandmarks[i], aspect), side: result.handedness[i][0].categoryName })), aspect);
   sketch(aspect);
   if (over()) return;
   if (event?.type === 'take') { if (mode === 'keys') mode = null; take('Ziele und halte kurz still.'); }

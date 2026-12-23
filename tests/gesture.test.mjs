@@ -62,6 +62,29 @@ test('wer außerhalb sitzt, schiebt das Zielfeld mit', () => {
   const more = run([[0, () => []], still(300, OPEN, 0.1 + 205 / 560, 0.9)], { thrower });
   near(more.thrower.zone.x, 0.1 + 205 / 560, 0.01);
 });
+test('schneller Wurf: Die Hand springt weit, während sie verwischt ist', () => {
+  const { events, types } = run([still(300, OPEN, cx, 0.38), still(900, SHUT, cx, 0.38), none(66), still(200, OPEN, cx, 0.88)]);
+  assert.equal(types, 'take throw'); near(events[1].y, -95, 6);
+});
+test('eine fremde offene Hand wirft den Pfeil nicht', () => {
+  const side = (s, x, grip) => ({ ...hand(x, cy, grip), side: s }), mine = [[300, () => [side('Right', cx, OPEN)]], [900, () => [side('Right', cx, SHUT)]]];
+  assert.equal(run([...mine, none(300), [200, () => [side('Left', cx + 0.4, OPEN)]], [300, () => [side('Right', cx, SHUT)]]]).types, 'take', 'taucht daneben auf');
+  assert.equal(run([...mine, [900, (p) => [...(p > 0.3 && p < 0.7 ? [] : [side('Right', cx, SHUT)]), side('Left', cx + 0.6 - 1.2 * p, OPEN)]]]).types, 'take', 'zieht davor vorbei');
+  assert.equal(run([...mine, [200, () => [side('Left', cx, SHUT)]], [200, () => [side('Left', cx, OPEN)]]]).types, 'take throw', 'Seite falsch erkannt, Hand ohne Lücke da');
+});
+test('ein Ausreißer zählt nicht weiter, wenn der Griff danach unklar ist', () => {
+  assert.equal(run([still(300, OPEN), still(900, SHUT), [33, () => [hand(cx, cy, OPEN)]], still(300, 0.5)]).types, 'take');
+});
+test('flackernde Erkennung', () => {
+  const blink = (ms, x = () => cx) => { let i = 0; return [ms, (p) => (i++ % 2 ? [] : [hand(x(p), cy, SHUT)])]; };
+  assert.equal(run([still(300, OPEN), blink(1200), still(200, OPEN)]).types, 'take throw', 'jedes zweite Bild fehlt, Ziel steht trotzdem');
+  assert.equal(run([still(300, OPEN), still(900, SHUT), blink(3000, (p) => cx + 0.3 * Math.sin(12 * p)), still(200, OPEN, cx + 0.3 * Math.sin(12))]).types, 'take early', 'altes Ziel verfällt auch dann');
+  assert.equal(run([still(300, OPEN), still(900, SHUT), [33, () => [hand(cx, cy, OPEN)]], none(33), still(300, SHUT)]).types, 'take', 'Ausreißer und Lücke sind kein Wurf');
+});
+test('gedrehtes Telefon: Das Zielfeld liegt wieder in der Mitte', () => {
+  const { thrower } = run([still(300, OPEN)]); thrower.frame(9000, [], 3 / 4);
+  assert.deepEqual(thrower.zone, { x: 3 / 8, y: 0.55 });
+});
 test('mehrere Würfe hintereinander', () => {
   const one = [still(250, OPEN), still(800, SHUT)];
   assert.equal(run([...one, ...one, ...one, still(200, OPEN)]).types, 'take throw take throw take throw');

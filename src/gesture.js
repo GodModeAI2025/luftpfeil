@@ -3,6 +3,7 @@ export const STILL = 350;  // ms Ruhe, bis ein Ziel gilt
 export const CALM = 12;    // mm Zittern, das noch als Ruhe zählt
 export const KEEP = 650;   // ms, die das letzte ruhige Ziel den Wurfschwung überlebt
 export const LOST = 900;   // ms, die eine Hand aus dem Bild sein darf
+export const GONE = 80;    // ms ohne Hand, die nach einem offenen Bild als Wurf zählen
 export const LIMIT = 205;  // mm, weiter außen lässt sich nicht zielen
 const CLOSED = 0.36, OPEN = 0.62;
 
@@ -47,12 +48,12 @@ function euro() {
 }
 
 export class Thrower {
-  hands = []; held = null; aim = null; zone = null;
+  hands = []; held = null; aim = null; zone = null; aspect = 0;
   gain = 560; // mm auf der Scheibe je Bildhöhe Handweg
   grip = 1;   // größer: Finger müssen weniger eng zusammen
 
   frame(t, seen, aspect) {
-    this.zone ??= { x: aspect / 2, y: 0.55 };
+    if (aspect !== this.aspect) { this.aspect = aspect; this.zone = { x: aspect / 2, y: 0.55 }; } // auch nach dem Drehen des Telefons
     this.match(t, seen);
     const h = this.held;
     if (!h) {
@@ -64,10 +65,11 @@ export class Thrower {
     }
     if (!this.hands.includes(h)) return this.release('lost');
     // Beim Werfen verlässt die offene Hand oft sofort das Bild.
-    if (h.t < t) return h.next === 'open' ? this.release('early', h.t) : null;
-    if (h.back) { // Die Lücke zählt nicht gegen das gemerkte Ziel.
-      this.aim.trail = [];
-      if (this.aim.target) this.aim.target.t += h.back;
+    if (h.t < t) return h.next === 'open' && t - h.t >= GONE ? this.release('early', h.t) : null;
+    if (h.back) { // Die Lücke zählt nicht gegen das gemerkte Ziel, viele kleine zusammen aber nur begrenzt.
+      const { target } = this.aim, more = Math.min(h.back, LOST - (target?.lent ?? 0));
+      if (target) { target.t += more; target.lent = (target.lent ?? 0) + more; }
+      if (h.back > 150) this.aim.trail = [];
     }
     if (h.shape === 'open') return this.release('early', t);
     if (h.next !== 'open') this.follow(h, t);
@@ -92,7 +94,9 @@ export class Thrower {
     const pairs = [], done = new Set();
     for (const h of this.hands) for (const s of seen) {
       const d = Math.hypot(h.x - s.x, h.y - s.y);
-      if (d < 0.35 + (t - h.t) / 1000) pairs.push({ d, h, s });
+      // Eine rechte Hand wird keine linke. Nur wenn sie ohne Lücke fast am selben Ort bleibt, hat sich die Erkennung vertan.
+      const other = h.side && s.side && h.side !== s.side;
+      if (other ? !h.missed && d < 0.15 : d < Math.max(0.7, 0.35 + (t - h.t) / 1000)) pairs.push({ d, h, s });
     }
     for (const h of this.hands) h.taking = false;
     for (const { h, s } of pairs.sort((a, b) => a.d - b.d)) {
@@ -106,11 +110,11 @@ export class Thrower {
   }
 
   update(h, s, t) {
-    const next = s.grip > OPEN * this.grip ? 'open' : s.grip < CLOSED * this.grip ? 'closed' : h.next;
+    const next = s.grip > OPEN * this.grip ? 'open' : s.grip < CLOSED * this.grip ? 'closed' : h.shape;
     h.back = h.missed ? t - h.t : 0;
     h.missed = false;
     h.count = next === h.next ? h.count + 1 : 1;
-    h.x = s.x; h.y = s.y; h.t = t; h.next = next;
+    h.x = s.x; h.y = s.y; h.t = t; h.next = next; h.side = s.side;
     // Erst das zweite gleiche Bild zählt, einzelne Ausreißer nicht.
     if (h.count < 2 || next === h.shape) return;
     // Nehmen kann nur eine Hand, die vorher offen zu sehen war. Eine Hand, die ein Telefon hält, greift nie.

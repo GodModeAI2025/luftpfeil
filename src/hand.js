@@ -11,19 +11,23 @@ async function unpack(id) {
 let loading = null, last = 0;
 
 // Programm und Modell stecken gepackt in der Seite und werden erst mit der Kamera entpackt.
-export function load() {
-  loading ??= (async () => {
+// lost() meldet, wenn der Browser die Grafik entzieht, etwa nach langer Zeit im Hintergrund.
+export function load(lost) {
+  if (loading) return loading;
+  const mine = loading = (async () => {
     const [wasmBinary, modelAssetBuffer] = await Promise.all([unpack('wasm'), unpack('modell')]);
     // Der Loader liest beides aus dem globalen Objekt und räumt es selbst wieder ab.
     self.ModuleFactory = ModuleFactory;
     self.Module = { wasmBinary };
+    const canvas = document.createElement('canvas');
+    canvas.addEventListener('webglcontextlost', () => { if (loading === mine) { forget(); lost(); } });
     return HandLandmarker.createFromOptions({ wasmLoaderPath: '', wasmBinaryPath: 'eingebettet.wasm' }, {
       // shortcut: rechnet auf dem Prozessor im Hauptfaden, bei ruckelnden Telefonen in einen Worker verlegen
-      baseOptions: { modelAssetBuffer, delegate: 'CPU' }, runningMode: 'VIDEO', numHands: 2,
+      baseOptions: { modelAssetBuffer, delegate: 'CPU' }, runningMode: 'VIDEO', numHands: 2, canvas,
     });
   })();
-  loading.catch(() => { loading = null; });
-  return loading;
+  mine.catch(() => { if (loading === mine) loading = null; });
+  return mine;
 }
 
 export function detect(landmarker, video) {

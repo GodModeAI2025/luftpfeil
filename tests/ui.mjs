@@ -31,10 +31,12 @@ function fakeCamera({ photos, error }) {
     const pen = c.getContext('2d'), images = {};
     for (const k in photos) { images[k] = new Image(); images[k].src = photos[k].src; await images[k].decode(); }
     const draw = () => {
+      if (window.steht) return;
       pen.fillStyle = '#8a8f94'; pen.fillRect(0, 0, 640, 480);
       pen.fillStyle = `rgb(${performance.now() % 40},0,0)`; pen.fillRect(0, 0, 4, 4);
       const s = window.szene;
       if (s?.foto) { const p = photos[s.foto], S = 270, x = 640 - (s.x / 560 + 2 / 3) * 480, y = (s.y / 560 + 0.55) * 480; pen.drawImage(images[s.foto], x - p.px * S, y - p.py * S, S, S); }
+      if (s?.einmal) window.steht = true;
     };
     draw(); setInterval(draw, 33);
     const stream = c.captureStream(30); window.spuren.push(...stream.getTracks());
@@ -162,6 +164,21 @@ async function check(name) {
     page = await open({ store: { spread: 0, game: { start: 101 }, throws: [[0, -103], [0, -130], s1, [0, -130]] } }); assert.match(await status(page), /Spiel ist aus/);
     await page.click('#fresh'); await page.mouse.move(...await spotOf(page, 0, 0)); await page.mouse.down(); await page.evaluate(() => document.getElementById('undo').click());
     await page.waitForTimeout(480); await page.mouse.up(); assert.equal(await page.evaluate(() => JSON.parse(localStorage.luftpfeil).throws.length), 4, 'kein Wurf im gewonnenen Spiel'); await page.context().close();
+  });
+  await step('Standbild, Kamerabild außer Sicht, Grafik entzogen', async () => {
+    let page = await open(); await page.evaluate(() => { const get = HTMLCanvasElement.prototype.getContext; HTMLCanvasElement.prototype.getContext = function (type, o) { const c = get.call(this, type, o); if (/webgl/.test(type)) window.grafik = c; return c; }; window.szene = { foto: 'offen', x: 0, y: 0 }; });
+    await page.click('#camera'); await says(page, 'So nimmst du einen Pfeil', 20000); await page.waitForTimeout(400);
+    await page.evaluate(() => { document.getElementById('view').style.marginTop = '3000px'; scrollTo(0, 0); window.szene.foto = 'zu'; }); await says(page, 'Ziel steht', 8000);
+    // Genau ein offenes Bild, dann bleibt die Kamera stehen: Ein Bild allein ist kein Wurf, auch wenn es lange zu sehen ist.
+    await page.evaluate(() => { window.szene = { foto: 'offen', x: 0, y: 0, einmal: true }; }); await page.waitForTimeout(500);
+    assert.equal(await page.locator('#darts > g').count(), 0, 'Standbild');
+    await page.evaluate(() => { window.szene = { foto: 'zu', x: 0, y: 0 }; window.steht = false; }); await page.waitForTimeout(700); assert.match(await status(page), /Ziel steht/);
+    await page.evaluate(() => window.grafik.getExtension('WEBGL_lose_context').loseContext()); await says(page, 'ausgefallen');
+    assert.deepEqual(await page.evaluate(() => window.spuren.map((t) => t.readyState)), ['ended']);
+    await page.evaluate(() => { window.szene.foto = 'offen'; }); await page.click('#camera'); await says(page, 'So nimmst du einen Pfeil', 20000); await page.waitForTimeout(500);
+    await page.evaluate(() => { window.szene.foto = 'zu'; }); await says(page, 'Ziel steht', 8000); await page.context().close();
+    page = await open(); await page.evaluate(() => { const get = HTMLCanvasElement.prototype.getContext; HTMLCanvasElement.prototype.getContext = function (type, o) { return /webgl/.test(type) ? null : get.call(this, type, o); }; });
+    await page.click('#camera'); await says(page, 'ließ sich nicht starten', 20000); assert.equal(await page.locator('#camera').textContent(), 'Kamera an'); await page.context().close();
   });
   await step('Kamera abgebrochen, verboten, nicht vorhanden', async () => {
     let page = await open(); await page.evaluate(() => { window.warten = 400; });
